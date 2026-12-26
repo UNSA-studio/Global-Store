@@ -19,8 +19,8 @@ import java.util.function.Consumer;
 /** Fixed-size native Minecraft interface. Lists and outcomes always come from the server. */
 public final class MarketScreen extends Screen {
  private static final int W=380,H=270,BG=0xFF101B26,PANEL=0xFF172634,SOFT=0xFF203444,TEXT=0xFFE6F1F5,MUTED=0xFFA6BCC9,ACCENT=0xFF5EE0BF,GOLD=0xFFFFD185,RED=0xFFFF9494;
- private static final String[] IDS={"market","black","recycle","bank","lottery","stock"},LABELS={"市场","黑市","回收","银行","抽奖","股票"};
- private int left,top,tab=0,page=0;private String selected="",searchValue="",status="连接服务端…",token="";private boolean good=true,pending=false,modal=false,showResult=false,initial=true;
+ private static final String[] IDS={"market","black","recycle","bank","lottery","stock","settings"},LABELS={"市场","黑市","回收","银行","抽奖","股票","设置"};
+ private int left,top,tab=0,page=0;private String selected="",searchValue="",status="连接服务端…",token="";private boolean good=true,pending=false,modal=false,showResult=false,initial=true,chart=false;private String pendingAction="";private final ClientPreferences prefs=ClientPreferences.load();
  private long sequence,queryAt=0,requestAt=0,lotteryUntil=0,openedAt=0;
  private View view;private EditBox search,quantity,symbol,company,issue;
  private final List<Button> actions=new ArrayList<>();private Button previous,next;
@@ -31,34 +31,36 @@ public final class MarketScreen extends Screen {
  private EditBox input(String hint,int x,int y,int w,String value,int max){EditBox box=new EditBox(font,left+x,top+y,w,17,Component.literal(hint));box.setMaxLength(max);box.setHint(Component.literal(hint));box.setValue(value);addRenderableWidget(box);return box;}
  private void build(){
   String count=quantity==null?"1":quantity.getValue();clearWidgets();actions.clear();
-  for(int i=0;i<IDS.length;i++){final int t=i;button(LABELS[i],8,47+i*27,47,b->{tab=t;page=0;selected="";modal=false;searchValue="";view=null;status="读取"+LABELS[t]+"…";queryAt=0;build();query();});}
+  for(int i=0;i<IDS.length;i++){final int t=i;button(LABELS[i],8,43+i*26,47,b->{tab=t;page=0;selected="";modal=false;chart=false;searchValue="";view=null;status="读取"+LABELS[t]+"…";queryAt=0;build();query();});}
+  if(chart){button("返回股票列表",242,227,119,b->{chart=false;build();});return;}
   if(modal){symbol=input("公司代码 2-8位",90,88,193,"",8);company=input("公司名称",90,118,193,"",24);issue=input("发行价 CC",90,148,193,"100",7);action("确认实缴并发行",90,186,120,b->{try{send("company",symbol.getValue(),Long.parseLong(issue.getValue()),company.getValue(),true);}catch(NumberFormatException ex){feedback("发行价请输入整数",false);}});button("返回",218,186,65,b->{modal=false;build();});return;}
   search=input("搜索名称 / 模组 / ID",65,43,167,searchValue,64);search.setResponder(s->{searchValue=s;page=0;selected="";queryAt=System.currentTimeMillis()+250;});
   previous=Button.builder(Component.literal("上一页"),b->{if(page>0){page--;selected="";query();}}).bounds(left+65,top+229,52,17).build();addRenderableWidget(previous);
   next=Button.builder(Component.literal("下一页"),b->{if(view!=null && page+1<view.pages){page++;selected="";query();}}).bounds(left+180,top+229,52,17).build();addRenderableWidget(next);
-  quantity=input("数量",246,142,114,count,4);quantity.visible=tab!=4;quantity.active=tab!=4;search.visible=tab!=4;search.active=tab!=4;quantity.setFilter(s->s.isEmpty()||s.matches("[0-9]{1,4}"));
+  quantity=input(tab==6?"设置值":"数量",246,142,114,count,tab==6?10:4);quantity.visible=tab!=4;quantity.active=tab!=4;search.visible=tab!=4;search.active=tab!=4;quantity.setFilter(s->s.isEmpty()||s.matches(tab==6?"[0-9]{1,10}":"[0-9]{1,4}"));
   switch(tab){
    case 0->{action("买入",246,170,55,b->trade("buy"));action("卖出",305,170,55,b->trade("sell"));}
    case 1->action("购买 / 抢购",246,170,114,b->{Row r=selected();if(r!=null)trade(r.kind.equals("special")?"special_buy":"black_buy");});
    case 2->action("确认回收",246,170,114,b->trade("recycle"));
    case 3->{action("铸造所选硬币",246,166,114,b->trade("mint"));action("信用 +1",246,189,55,b->send("credit","",1,"",true));action("信用 +10",305,189,55,b->send("credit","",10,"",true));action("申请合格证明",246,212,114,b->send("certify","",0,"",true));}
-   case 4->action("抽一次 · 10 CC",246,170,114,b->{showResult=false;lotteryUntil=System.currentTimeMillis()+1600;send("lottery","",0,"",true);});
-   case 5->{action("买入股票",246,168,114,b->trade("stock_buy"));action("卖出股票",246,190,114,b->trade("stock_sell"));action("创建我的公司",246,212,114,b->{modal=true;build();});}
+   case 4->action("确认本档下注",246,170,114,b->{Row r=selected();if(r==null){feedback("先选档位并查看费用与概率",false);return;}showResult=false;lotteryUntil=System.currentTimeMillis()+(prefs.animations?1600:0);send("lottery",r.id,0,r.id+":"+(r.ask/1000),true);});
+   case 5->{action("买入股票",246,168,114,b->trade("stock_buy"));action("卖出股票",246,190,114,b->trade("stock_sell"));action("K线 / 成交量",246,212,114,b->{if(selected()==null){feedback("请先选公司",false);return;}chart=true;build();});button("创办公司",8,229,47,b->{modal=true;build();});}
+   case 6->{action("切换 / 保存设置",246,170,114,b->{Row r=selected();if(r==null){feedback("先选择设置项",false);return;}if(view==null||!view.admin){feedback("只有管理员可修改经济参数；本地动效所有人可改",false);return;}try{send("setting",r.id,r.toggle?(r.ask==0?1:0):Long.parseLong(quantity.getValue()),"",true);}catch(NumberFormatException e){feedback("请填写范围内整数",false);}});button("动效 开/关",246,198,114,b->{prefs.animations=!prefs.animations;try{prefs.save();feedback("本地动效已"+(prefs.animations?"启用":"关闭"),true);}catch(IllegalArgumentException e){feedback(e.getMessage(),false);}});button("图表提示 开/关",246,222,114,b->{prefs.chartTooltips=!prefs.chartTooltips;try{prefs.save();feedback("图表提示已"+(prefs.chartTooltips?"启用":"关闭"),true);}catch(IllegalArgumentException e){feedback(e.getMessage(),false);}});}
   }
  }
  private Row selected(){if(view==null)return null;return view.rows.stream().filter(r->r.id.equals(selected)).findFirst().orElse(null);}
  private void trade(String action){Row row=selected();if(row==null){feedback("请先选择左侧条目",false);return;}try{int n=Integer.parseInt(quantity.getValue());if(n<1||n>4096)throw new NumberFormatException();send(action,row.id,n,"",true);}catch(NumberFormatException ex){feedback("数量请输入1～4096的整数",false);}}
- private void send(String action,String target,long value,String extra,boolean mutation){if(mutation && pending)return;if(!action.equals("open") && token.isEmpty()){feedback("尚未连接，请稍候",false);return;}if(mutation){pending=true;requestAt=System.currentTimeMillis();status="服务端正在确认…";}PacketDistributor.sendToServer(new GuiActionPacket(token,++sequence,action,target,value,extra));}
+ private void send(String action,String target,long value,String extra,boolean mutation){if(mutation && pending)return;if(!action.equals("open") && token.isEmpty()){feedback("尚未连接，请稍候",false);return;}if(mutation){pendingAction=action;pending=true;requestAt=System.currentTimeMillis();status="服务端正在确认…";}PacketDistributor.sendToServer(new GuiActionPacket(token,++sequence,action,target,value,extra));}
  private void query(){if(!token.isEmpty())send("query",IDS[tab],page,searchValue,false);}
  public void receive(String json){
   try{View v=new Gson().fromJson(json,View.class);if(v==null||v.rows==null||v.token==null)return;boolean first=token.isEmpty();token=v.token;sequence=Math.max(sequence,v.sequence);
-   if(!v.tab.equals(IDS[tab])){if(first)query();return;}view=v;page=v.page;if(!selected.isEmpty() && selected()==null)selected="";
-   if(!v.message.isEmpty()){feedback(v.message,v.success);pending=false;if(tab==4){showResult=true;if(!v.success)lotteryUntil=0;}if(modal&&v.success){modal=false;build();}}
+   if(!v.tab.equals(IDS[tab])){if(!v.message.isEmpty()){feedback(v.message,v.success);pending=false;}if(first)query();return;}view=v;page=v.page;if(!selected.isEmpty() && selected()==null)selected="";
+   if(!v.message.isEmpty()){feedback(v.message,v.success);pending=false;if(pendingAction.equals("lottery")){showResult=v.success;if(!v.success)lotteryUntil=0;}pendingAction="";if(modal&&v.success){modal=false;build();}}
    else if(first){status="已连接 · 服务端权威数据";}
   }catch(RuntimeException ex){feedback("无法解析服务端数据，请确认客户端与服务端版本一致",false);pending=false;}
  }
  private void feedback(String text,boolean ok){status=text;good=ok;}
- @Override public void tick(){long now=System.currentTimeMillis();if(queryAt>0&&now>=queryAt){queryAt=0;query();}if(token.isEmpty()&&now-openedAt>5000){openedAt=now;send("open","",0,"",false);status="正在重新连接服务端…";}if(pending&&now-requestAt>8000){pending=false;feedback("响应超时，请检查服务端；不会自动重复扣款",false);query();}for(Button b:actions)b.active=!pending && (tab!=4||now>=lotteryUntil) && !token.isEmpty();if(previous!=null){previous.visible=tab!=4&&!modal;previous.active=page>0;}if(next!=null){next.visible=tab!=4&&!modal;next.active=view!=null&&page+1<view.pages;}}
+ @Override public void tick(){long now=System.currentTimeMillis();if(queryAt>0&&now>=queryAt){queryAt=0;query();}if(token.isEmpty()&&now-openedAt>5000){openedAt=now;send("open","",0,"",false);status="正在重新连接服务端…";}if(pending&&now-requestAt>8000){pending=false;feedback("响应超时，请检查服务端；不会自动重复扣款",false);query();}for(Button b:actions)b.active=!pending && (tab!=4||now>=lotteryUntil) && !token.isEmpty();if(previous!=null){previous.visible=tab!=4&&!modal&&!chart;previous.active=page>0;}if(next!=null){next.visible=tab!=4&&!modal&&!chart;next.active=view!=null&&page+1<view.pages;}}
  private void label(GuiGraphics g,String s,int x,int y,int color){g.drawString(font,s,left+x,top+y,color,false);}
  private String clip(String s,int width){if(s==null)return "";return font.width(s)>width?font.plainSubstrByWidth(s,Math.max(0,width-9))+"…":s;}
  private String price(long milli){return String.format(Locale.ROOT,milli%1000==0?"%,.0f":"%,.3f",milli/1000.0)+" CC";}
@@ -69,11 +71,12 @@ public final class MarketScreen extends Screen {
   String bal=view==null?"连接中":String.format(Locale.ROOT,"%,d CC",view.balance);g.drawString(font,bal,left+W-12-font.width(bal),top+12,GOLD,false);
   if(view!=null)g.drawString(font,"信用 "+view.credit+"  |  "+(view.certified?"已认证":"未认证"),left+W-12-font.width("信用 "+view.credit+"  |  "+(view.certified?"已认证":"未认证")),top+25,MUTED,false);
   g.fill(left+61,top+38,left+238,top+248,PANEL);g.fill(left+241,top+38,left+371,top+248,PANEL);
-  for(int i=0;i<6;i++)if(i==tab)g.fill(left+6,top+45+i*27,left+8,top+67+i*27,ACCENT);
-  if(modal){g.fill(left+65,top+39,left+371,top+247,PANEL);label(g,"创建公司 / 实缴发行",89,49,TEXT);wrapped(g,"代码2～8位英数；发行10000股并归你持有。费用为发行价 × 10000 CC。",90,62,265,MUTED);for(var widget:this.renderables)widget.render(g,mx,my,pt);renderStatus(g,mx,my);return;}
-  if(tab==4)renderLottery(g);else renderRows(g,mx,my);renderDetail(g);
+  for(int i=0;i<7;i++)if(i==tab)g.fill(left+6,top+41+i*26,left+8,top+63+i*26,ACCENT);
+  if(chart){g.fill(left+63,top+39,left+371,top+247,PANEL);Row row=selected();if(row!=null){label(g,clip(row.name+" · "+row.id,292),69,43,TEXT);CandleChart.render(g,font,left+66,top+57,row,mx,my,prefs.chartTooltips);}for(var widget:this.renderables)widget.render(g,mx,my,pt);renderStatus(g,mx,my);return;}
+  if(modal){g.fill(left+65,top+39,left+371,top+247,PANEL);label(g,"创建公司 / 实缴发行",89,49,TEXT);wrapped(g,"代码2～8位英数；股数为 "+(view==null?10000:view.issueShares)+"。实缴资本=发行价×股数，创建前请确认。",90,62,265,MUTED);for(var widget:this.renderables)widget.render(g,mx,my,pt);renderStatus(g,mx,my);return;}
+  renderRows(g,mx,my);if(tab==4)renderLottery(g);else renderDetail(g);
   if(view!=null&&tab!=4)label(g,(page+1)+" / "+view.pages+" · "+view.total,120,233,MUTED);
-  for(var widget:this.renderables)widget.render(g,mx,my,pt);renderStatus(g,mx,my);
+  for(var widget:this.renderables)widget.render(g,mx,my,pt);renderStatus(g,mx,my);Row hover=selected();if(hover!=null&&mx>=left+245&&mx<left+366&&my>=top+65&&my<top+137){String text=hover.source+(hover.details.isEmpty()?"":"\n"+String.join("\n",hover.details));g.renderTooltip(font,font.split(Component.literal(text),260),mx,my);}
  }
  private void renderRows(GuiGraphics g,int mx,int my){
   if(view==null){wrapped(g,"正在向服务端请求完整商品索引…",76,86,144,MUTED);return;}if(view.rows.isEmpty()){wrapped(g,searchValue.isEmpty()?"当前列表没有商品":"没有匹配结果，请修改搜索词",76,86,144,MUTED);return;}
@@ -81,11 +84,14 @@ public final class MarketScreen extends Screen {
    g.fill(left+65,top+y,left+232,top+y+19,chosen?0xFF284D53:hover?SOFT:PANEL);
    if(!r.item.isEmpty()){ResourceLocation id=ResourceLocation.tryParse(r.item);if(id!=null)g.renderItem(new ItemStack(BuiltInRegistries.ITEM.get(id)),left+67,top+y+1);}
    String name=r.name;if(!r.item.isEmpty())name=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(r.item))).getHoverName().getString();
-   label(g,clip(name,142),86,y+1,chosen?ACCENT:TEXT);label(g,clip((r.kind.equals("special")?"特价 · ":"")+price(r.ask),142),86,y+10,r.kind.equals("special")?GOLD:MUTED);
+   String sub=r.kind.equals("setting")?(r.toggle?(r.ask==1?"已开启":"已关闭"):"当前："+r.ask):r.kind.equals("lottery")?price(r.ask)+(r.pity==0?" · 无保底":" · "+r.pity+"次保底"):(r.kind.equals("special")?"特价 · ":"")+price(r.ask);
+   label(g,clip(name,142),86,y+1,chosen?ACCENT:TEXT);label(g,clip(sub,142),86,y+10,r.kind.equals("special")||r.kind.equals("lottery")?GOLD:MUTED);
   }
  }
  private void renderDetail(GuiGraphics g){
-  if(tab==4)return;Row r=selected();if(r==null){wrapped(g,"选择左侧条目",249,52,112,TEXT);wrapped(g,tab==3?"选面值 → 填枚数 → 铸币\n存入仅潜行右键硬币，不另设存款按钮。":"查看价格、来源和数量，再确认操作。",249,76,112,MUTED);return;}
+  if(tab==4)return;Row r=selected();
+  if(tab==6){label(g,"服务端经济设置",249,49,TEXT);label(g,view!=null&&view.admin?"管理员 · 修改即保存":"只读 · 需要管理员",249,63,MUTED);if(view!=null){label(g,view.aiEnabled?"AI "+view.aiCount+"名 · 成交"+view.aiTrades:"AI 已关闭",9,232,ACCENT);}if(r!=null){wrapped(g,clip(r.name,100),249,79,112,GOLD);wrapped(g,"范围："+r.min+"～"+r.max,249,103,112,MUTED);}return;}
+if(r==null){wrapped(g,"选择左侧条目",249,52,112,TEXT);wrapped(g,tab==3?"选面值 → 填枚数 → 铸币\n存入仅潜行右键硬币，不另设存款按钮。":"查看价格、来源和数量，再确认操作。",249,76,112,MUTED);return;}
   label(g,clip(r.name,112),249,49,TEXT);label(g,clip(r.id,112),249,62,MUTED);
   label(g,(tab==3?"面值 ":"买入 ")+price(r.ask),249,78,GOLD);if(r.bid>0)label(g,"卖出 "+price(tab==2?r.bid*3/4:r.bid),249,92,ACCENT);
   String line=switch(r.kind){case "black"->"限购剩余 "+r.remaining+" / 10";case "coin"->"面值固定 · 不收手续费";case "special"->"全服剩余 "+r.remaining;case "stock"->"持仓 "+r.owned+" / 可购 "+r.stock;default->"库存 "+r.stock;};label(g,clip(line,112),249,108,MUTED);
@@ -94,16 +100,18 @@ public final class MarketScreen extends Screen {
   if(r.cooldown>0)label(g,"大额间隔 "+(r.cooldown+59999)/60000+" 分钟",249,234,RED);
  }
  private void renderLottery(GuiGraphics g){
-  label(g,"好运抽签",76,48,TEXT);wrapped(g,"每注10 CC · 结果由服务端结算",76,66,145,MUTED);
-  boolean spinning=System.currentTimeMillis()<lotteryUntil;int y=105;String[] symbols={"CC","TC","PC","DMC","CDMC"};
-  for(int i=0;i<3;i++){int x=75+i*49;g.fill(left+x,top+y,left+x+43,top+y+42,SOFT);String text=spinning?symbols[(int)((System.currentTimeMillis()/100+i)%symbols.length)]:"★";g.drawCenteredString(font,text,left+x+21,top+y+16,spinning?GOLD:ACCENT);}
-  wrapped(g,"10%净赚10 · 20%净赚5\n20%持平 · 20%亏5 · 30%亏10",76,162,149,MUTED);
-  wrapped(g,"连续9次未盈利后，第10次保证净赚5 CC。",76,201,145,GOLD);
-  label(g,"服务端开奖",249,52,TEXT);label(g,"费用 10 CC",249,77,GOLD);if(view!=null){label(g,"保底 "+view.pity+" / 9",249,100,MUTED);if(showResult&&!spinning)label(g,"本次 "+(view.lastNet>0?"+":"")+view.lastNet+" CC",249,125,view.lastNet>=0?ACCENT:RED);}
+  g.fill(left+65,top+41,left+371,top+62,0xFF442C20);label(g,"小赌怡人心，大赌伤身！",73,46,GOLD);
+  wrapped(g,"仅游戏币，禁止充值与兑现。保底只保证本次盈利，不弥补以前的亏损。",73,160,149,MUTED);
+  if(view!=null){wrapped(g,"今日投入 "+view.lotterySpent+" / "+view.lotteryCap+" CC",73,202,148,GOLD);}
+  Row r=selected();if(r==null){wrapped(g,"选择抽奖档位，先查看费用、中奖概率和保底规则。",249,76,112,TEXT);return;}
+  label(g,r.name,249,68,TEXT);label(g,clip("费用 "+price(r.ask),112),249,86,GOLD);label(g,"亏损概率 "+String.format(Locale.ROOT,"%.1f%%",r.lossChance/100.0),249,105,RED);label(g,r.pity==0?"本档没有保底":"保底进度 "+r.progress+" / "+(r.pity-1),249,123,MUTED);
+  boolean spinning=System.currentTimeMillis()<lotteryUntil;if(spinning)label(g,"服务端已受理，开奖中…",249,146,GOLD);else if(showResult&&view!=null)label(g,clip("本次 "+(view.lastNet>0?"+":"")+view.lastNet+" CC",112),249,146,view.lastNet>=0?ACCENT:RED);
+  wrapped(g,"最高净赚 "+r.max+" CC；最大净亏 "+(-r.min)+" CC。",249,197,112,MUTED);
+  if(r.id.equals("extreme"))label(g,"极高风险 · 不保证回本",249,231,RED);
  }
  private void renderStatus(GuiGraphics g,int mx,int my){g.fill(left+7,top+251,left+373,top+266,0xFF0B141E);String text=status;if(view!=null&&view.debt>0)text="罚款待结清 "+view.debt+" CC · "+text;label(g,clip(text,356),11,254,good?ACCENT:RED);if(mx>=left+7&&mx<left+373&&my>=top+251&&my<top+266)g.renderTooltip(font,Component.literal(text),mx,my);}
- @Override public boolean mouseClicked(double mx,double my,int button){if(!modal&&tab!=4&&view!=null&&button==0&&mx>=left+65&&mx<left+232&&my>=top+65&&my<top+225){int i=(int)(my-top-65)/20;if(i<view.rows.size()){selected=view.rows.get(i).id;return true;}}return super.mouseClicked(mx,my,button);}
- @Override public boolean mouseScrolled(double mx,double my,double sx,double sy){if(!modal&&view!=null&&mx>=left+65&&mx<left+232&&my>=top+65&&my<top+225){int n=Math.max(0,Math.min(view.pages-1,page+(sy<0?1:-1)));if(n!=page){page=n;selected="";query();}return true;}return super.mouseScrolled(mx,my,sx,sy);}
+ @Override public boolean mouseClicked(double mx,double my,int button){if(!modal&&!chart&&view!=null&&button==0&&mx>=left+65&&mx<left+232&&my>=top+65&&my<top+225){int i=(int)(my-top-65)/20;if(i<view.rows.size()){selected=view.rows.get(i).id;if(tab==6)quantity.setValue(Long.toString(view.rows.get(i).ask));return true;}}return super.mouseClicked(mx,my,button);}
+ @Override public boolean mouseScrolled(double mx,double my,double sx,double sy){if(!modal&&!chart&&view!=null&&mx>=left+65&&mx<left+232&&my>=top+65&&my<top+225){int n=Math.max(0,Math.min(view.pages-1,page+(sy<0?1:-1)));if(n!=page){page=n;selected="";query();}return true;}return super.mouseScrolled(mx,my,sx,sy);}
  @Override public void onClose(){if(!token.isEmpty())send("close","",0,"",false);super.onClose();}
  @Override public boolean isPauseScreen(){return false;}
 }
