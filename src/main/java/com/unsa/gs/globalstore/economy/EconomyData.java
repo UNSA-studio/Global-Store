@@ -9,6 +9,7 @@ public final class EconomyData extends SavedData {
     public static final Gson JSON=new Gson();
     public Model model=new Model();
     public final Map<UUID,Session> sessions=new HashMap<>();
+    final Map<UUID,Long> quoteRequests=new HashMap<>();
     public Catalog catalog;
     public long lastTick,lastStockTick,lastAiTick;
     public static EconomyData get(MinecraftServer server) {

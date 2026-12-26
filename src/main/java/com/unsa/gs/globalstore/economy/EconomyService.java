@@ -1,5 +1,6 @@
 package com.unsa.gs.globalstore.economy;
 import com.unsa.gs.globalstore.GlobalStore;
+import com.unsa.gs.globalstore.network.QuotePackets;
 import com.unsa.gs.globalstore.capability.AccountCapability;
 import com.unsa.gs.globalstore.config.ModConfigs;
 import com.unsa.gs.globalstore.core.coin.CoinItem;
@@ -53,6 +54,39 @@ public final class EconomyService {
   d.sessions.entrySet().removeIf(e->now-e.getValue().touched>300_000);
   for(ServerPlayer p:server.getPlayerList().getPlayers())if(d.sessions.containsKey(p.getUUID()))send(p,d,"",true);
  }
+ // A hover must not create accounts, open a trading session or assign a new black-market price.
+ public static void quote(ServerPlayer p, QuotePackets.Request request) {
+  if (!p.connection.hasChannel(QuotePackets.Reply.TYPE)) return;
+  EconomyData data=EconomyData.get(p.server);
+  long now=net.minecraft.Util.getMillis();
+  Long last=data.quoteRequests.get(p.getUUID());
+  if (last!=null && now-last<75) return;
+  data.quoteRequests.put(p.getUUID(),now);
+  ItemQuote quote=lookup(data,request.item());
+  PacketDistributor.sendToPlayer(p,new QuotePackets.Reply(request.serial(),quote));
+ }
+
+ private static ItemQuote lookup(EconomyData data,String id) {
+  if (data.catalog==null) return ItemQuote.status(ItemQuote.Kind.UNPRICED);
+  Catalog.Entry entry=data.catalog.entries.get(id);
+  if (entry==null) return ItemQuote.status(ItemQuote.Kind.UNLISTED);
+  boolean black=ModConfigs.BLACK_ENABLED.get();
+  if (entry.black()) {
+   if (!black) return ItemQuote.status(ItemQuote.Kind.CLOSED);
+   long price=data.model.blackPrices.getOrDefault(id,0L);
+   return new ItemQuote(ItemQuote.Kind.BLACK,price*1000,0,0,0,0,0);
+  }
+  long special=0;
+  if (black) for (Special offer:data.model.specials) {
+   if (offer.remaining>0 && id.equals(offer.item)) {special=offer.price*1000;break;}
+  }
+  if (!ModConfigs.MARKET_ENABLED.get()) return new ItemQuote(ItemQuote.Kind.CLOSED,0,0,0,0,0,special);
+  Market market=data.model.market.get(id);
+  if (market==null || market.ask<=0 || entry.base()<=0) return ItemQuote.status(ItemQuote.Kind.UNPRICED);
+  return new ItemQuote(ItemQuote.Kind.MARKET,market.ask,entry.base(),market.stock,
+      ModConfigs.BUY_TAX.get(),ModConfigs.SELL_TAX.get(),special);
+ }
+
  public static void handle(ServerPlayer p,GuiActionPacket q){
   EconomyData d=EconomyData.get(p.server);if(d.catalog==null)return;
   long time=now();Session s=d.sessions.get(p.getUUID());

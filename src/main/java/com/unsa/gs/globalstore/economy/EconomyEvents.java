@@ -13,5 +13,8 @@ public final class EconomyEvents {
  @SubscribeEvent public static void tick(ServerTickEvent.Post e){EconomyService.tick(e.getServer());}
  @SubscribeEvent public static void reload(OnDatapackSyncEvent e){if(e.getPlayer()==null)EconomyService.initialize(e.getPlayerList().getServer(),true);}
  @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent e){if(e.getEntity() instanceof ServerPlayer p)EconomyService.account(EconomyData.get(p.server),p);}
- @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e){if(e.getEntity() instanceof ServerPlayer p)EconomyData.get(p.server).sessions.remove(p.getUUID());}
+ @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e){if(e.getEntity() instanceof ServerPlayer p){
+  EconomyData d=EconomyData.get(p.server);
+  d.sessions.remove(p.getUUID());d.quoteRequests.remove(p.getUUID());
+ }}
 }

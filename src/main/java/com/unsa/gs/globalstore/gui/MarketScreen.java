@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 public final class MarketScreen extends Screen {
  private static final int W=380,H=270,BG=0xFF101B26,PANEL=0xFF172634,SOFT=0xFF203444,TEXT=0xFFE6F1F5,MUTED=0xFFA6BCC9,ACCENT=0xFF5EE0BF,GOLD=0xFFFFD185,RED=0xFFFF9494;
  private static final String[] IDS={"market","black","recycle","bank","lottery","stock","settings"},LABELS={"市场","黑市","回收","银行","抽奖","股票","设置"};
- private int left,top,tab=0,page=0;private String selected="",searchValue="",status="连接服务端…",token="";private boolean good=true,pending=false,modal=false,showResult=false,initial=true,chart=false,report=false;private long quoteRefreshAt;private int reportScroll;private String pendingAction="";private final ClientPreferences prefs=ClientPreferences.load();
+ private int left,top,tab=0,page=0;private String selected="",searchValue="",status="连接服务端…",token="";private boolean good=true,pending=false,modal=false,showResult=false,initial=true,chart=false,report=false;private long quoteRefreshAt;private int reportScroll;private String pendingAction="";private final ClientPreferences prefs=ClientPreferences.current();
  private long sequence,queryAt=0,requestAt=0,lotteryUntil=0,openedAt=0;
  private View view;private EditBox search,quantity,symbol,company,issue;
  private final List<Button> actions=new ArrayList<>();private Button previous,next;
@@ -48,7 +48,13 @@ public final class MarketScreen extends Screen {
    case 3->{action("铸造所选硬币",246,166,114,b->trade("mint"));action("信用 +1",246,189,55,b->send("credit","",1,"",true));action("信用 +10",305,189,55,b->send("credit","",10,"",true));action("申请合格证明",246,212,114,b->send("certify","",0,"",true));}
    case 4->action("确认本档下注",246,170,114,b->{Row r=selected();if(r==null){feedback("先选档位并查看费用与概率",false);return;}showResult=false;lotteryUntil=System.currentTimeMillis()+(prefs.animations?1600:0);send("lottery",r.id,0,r.id+":"+(r.ask/1000),true);});
    case 5->{action("买入股票",246,168,114,b->trade("stock_buy"));action("卖出股票",246,190,114,b->trade("stock_sell"));action("K线",246,212,54,b->{if(selected()==null){feedback("请先选公司",false);return;}chart=true;build();});action("公司财报",304,212,56,b->{if(selected()==null){feedback("请先选公司",false);return;}reportScroll=0;report=true;build();});button("创办公司",8,229,47,b->{modal=true;build();});}
-   case 6->{action("切换 / 保存设置",246,170,114,b->{Row r=selected();if(r==null){feedback("先选择设置项",false);return;}if(view==null||!view.admin){feedback("只有管理员可修改经济参数；本地动效所有人可改",false);return;}try{send("setting",r.id,r.toggle?(r.ask==0?1:0):Long.parseLong(quantity.getValue()),"",true);}catch(NumberFormatException e){feedback("请填写范围内整数",false);}});button("动效 开/关",246,198,114,b->{prefs.animations=!prefs.animations;try{prefs.save();feedback("本地动效已"+(prefs.animations?"启用":"关闭"),true);}catch(IllegalArgumentException e){feedback(e.getMessage(),false);}});button("图表提示 开/关",246,222,114,b->{prefs.chartTooltips=!prefs.chartTooltips;try{prefs.save();feedback("图表提示已"+(prefs.chartTooltips?"启用":"关闭"),true);}catch(IllegalArgumentException e){feedback(e.getMessage(),false);}});}
+   case 6->{action("切换 / 保存设置",246,170,114,b->{Row r=selected();if(r==null){feedback("先选择设置项",false);return;}if(view==null||!view.admin){feedback("只有管理员可修改经济参数；本地动效所有人可改",false);return;}try{send("setting",r.id,r.toggle?(r.ask==0?1:0):Long.parseLong(quantity.getValue()),"",true);}catch(NumberFormatException e){feedback("请填写范围内整数",false);}});button("动效",246,198,55,b->{prefs.animations=!prefs.animations;try{prefs.save();feedback("本地动效已"+(prefs.animations?"启用":"关闭"),true);}catch(IllegalArgumentException e){feedback(e.getMessage(),false);}});button("图表提示",305,198,55,b->{prefs.chartTooltips=!prefs.chartTooltips;try{prefs.save();feedback("图表提示已"+(prefs.chartTooltips?"启用":"关闭"),true);}catch(IllegalArgumentException e){feedback(e.getMessage(),false);}});
+    button(tooltipToggle(),246,222,114,b->{
+     prefs.marketTooltips=!prefs.marketTooltips;
+     try {prefs.save();b.setMessage(Component.literal(tooltipToggle()));feedback(tooltipToggle(),true);}
+     catch(IllegalArgumentException ex){prefs.marketTooltips=!prefs.marketTooltips;feedback(ex.getMessage(),false);}
+    });
+   }
   }
  }
  private Row selected(){if(view==null)return null;return view.rows.stream().filter(r->r.id.equals(selected)).findFirst().orElse(null);}
@@ -81,7 +87,22 @@ public final class MarketScreen extends Screen {
   if(modal){g.fill(left+65,top+39,left+371,top+247,PANEL);label(g,"创建公司 / 实缴发行",89,49,TEXT);wrapped(g,"代码2～8位英数；股数为 "+(view==null?10000:view.issueShares)+"。实缴资本=发行价×股数，创建前请确认。",90,62,265,MUTED);for(var widget:this.renderables)widget.render(g,mx,my,pt);renderStatus(g,mx,my);return;}
   renderRows(g,mx,my);if(tab==4)renderLottery(g);else renderDetail(g);
   if(view!=null&&tab!=4)label(g,(page+1)+" / "+view.pages+" · "+view.total,120,233,MUTED);
-  for(var widget:this.renderables)widget.render(g,mx,my,pt);renderStatus(g,mx,my);Row hover=selected();if(hover!=null&&mx>=left+245&&mx<left+366&&my>=top+65&&my<top+137){String text=hover.source+(hover.details.isEmpty()?"":"\n"+String.join("\n",hover.details));g.renderTooltip(font,font.split(Component.literal(text),260),mx,my);}
+  for(var widget:this.renderables)widget.render(g,mx,my,pt);renderStatus(g,mx,my);hoverIcon(g,mx,my,67,66,20);Row hover=selected();if(hover!=null&&mx>=left+245&&mx<left+366&&my>=top+65&&my<top+137){String text=hover.source+(hover.details.isEmpty()?"":"\n"+String.join("\n",hover.details));g.renderTooltip(font,font.split(Component.literal(text),260),mx,my);}
+ }
+ private String tooltipToggle(){return "悬浮市价："+(prefs.marketTooltips?"开":"关");}
+
+ // Match native inventory hover behaviour and leave the rest of the row clear for selection.
+ private void hoverIcon(GuiGraphics g,int mx,int my,int x,int start,int stride){
+  if(view==null||mx<left+x||mx>=left+x+16||my<top+start)return;
+  int delta=my-top-start,index=delta/stride;
+  if(index>=view.rows.size()||delta%stride>=16)return;
+  String key=view.rows.get(index).item;
+  if(key==null||key.isEmpty())return;
+  ResourceLocation id=ResourceLocation.tryParse(key);
+  if(id!=null){
+   ItemStack stack=new ItemStack(BuiltInRegistries.ITEM.get(id));
+   if(!stack.isEmpty())g.renderTooltip(font,stack,mx,my);
+  }
  }
  private void renderRows(GuiGraphics g,int mx,int my){
   if(view==null){wrapped(g,"正在向服务端请求完整商品索引…",76,86,144,MUTED);return;}if(view.rows.isEmpty()){wrapped(g,searchValue.isEmpty()?"当前列表没有商品":"没有匹配结果，请修改搜索词",76,86,144,MUTED);return;}
@@ -184,6 +205,7 @@ if(r==null){wrapped(g,"选择左侧条目",249,52,112,TEXT);wrapped(g,tab==3?"�
    label(g,clip(status,305),6,224,good?PINE:0xFFA72C19);
   }
   for(var widget:renderables)widget.render(g,mx,my,pt);
+  if(sheet==0)hoverIcon(g,mx,my,6,62,18);
   if(sheet==0&&my>=top+223&&my<top+234)g.renderTooltip(font,font.split(Component.literal(status),240),mx,my);
  }
 }
