@@ -1,28 +1,33 @@
 # Build failure log
 
-<!-- globalstore-ci-run: 51930561815 attempt: 1 -->
-- Source commit: `dca7f4251cb142bb0a100fbd05d27e6deec334c1`
-- Run: https://github.com/UNSA-studio/Global-Store/actions/runs/51930561815
+<!-- globalstore-ci-run: 51953588441 attempt: 1 -->
+- Source commit: `a7664220baaeef06205c4789b32a5bc3ce358dcb`
+- Run: https://github.com/UNSA-studio/Global-Store/actions/runs/51953588441
 - Attempt: 1
 - Status: **failed** (this file is not evidence of a successful build).
 - Scope: the source commit above; newer commits may have fixed this failure.
 
 ```text
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 0.001s
+
+OK
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.2.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 
 > Task :createMinecraftArtifacts
 Loaded 111 artifacts from /home/runner/work/Global-Store/Global-Store/build/tmp/createMinecraftArtifacts/nfrt_artifact_manifest.properties
 [1m*** Started working on [4mdownloadJson[0m[0m
- [1m[92m✓[0m Completed [4mdownloadJson[0m in 0.01s
+ [1m[92m✓[0m Completed [4mdownloadJson[0m in 0.02s
 [1m*** Started working on [4mdownloadClientMappings[0m[0m
-[1m*** Started working on [4mdownloadServer[0m[0m
 [1m*** Started working on [4mdownloadClient[0m[0m
+[1m*** Started working on [4mdownloadServer[0m[0m
 [1m*** Started working on [4mlistLibraries[0m[0m
  [1m[92m♻[0m Used cache of [4mlistLibraries[0m in 0.00s
- [1m[92m✓[0m Completed [4mdownloadClientMappings[0m in 0.02s
- [1m[92m✓[0m Completed [4mdownloadServer[0m in 0.02s
- [1m[92m✓[0m Completed [4mdownloadClient[0m in 0.02s
+ [1m[92m✓[0m Completed [4mdownloadClientMappings[0m in 0.04s
+ [1m[92m✓[0m Completed [4mdownloadServer[0m in 0.03s
+ [1m[92m✓[0m Completed [4mdownloadClient[0m in 0.04s
 [1m*** Started working on [4mmergeMappings[0m[0m
  [1m[92m♻[0m Used cache of [4mmergeMappings[0m in 0.00s
 [1m*** Started working on [4mstripClient[0m[0m
@@ -53,7 +58,7 @@ Loaded 111 artifacts from /home/runner/work/Global-Store/Global-Store/build/tmp/
  [1m[92m♻[0m Used cache of [4mcompiledWithNeoForge[0m in 0.00s
 [1m*** Started working on [4msourcesAndCompiledWithNeoForge[0m[0m
  [1m[92m♻[0m Used cache of [4msourcesAndCompiledWithNeoForge[0m in 0.00s
-Total runtime: 1.22s
+Total runtime: 1.15s
 
 
 > Task :compileJava
@@ -71,12 +76,40 @@ Note: Recompile with -Xlint:deprecation for details.
 
 > Task :test FAILED
 
-ConfigurationTest > completeSettingRegistryHasChineseHelpAndBounds() FAILED
-    java.lang.NoClassDefFoundError at ConfigurationTest.java:6
-        Caused by: java.lang.ClassNotFoundException at ConfigurationTest.java:6
+StockMigrationTest > preparedMigrationLeavesTheLiveLedgerUnchanged() FAILED
+    java.lang.NoClassDefFoundError: com/google/gson/Gson
+        at com.unsa.gs.globalstore.economy.StockMigration.prepare(StockMigration.java:6)
+        at com.unsa.gs.globalstore.economy.StockMigrationTest.preparedMigrationLeavesTheLiveLedgerUnchanged(StockMigrationTest.java:10)
 
-20 tests completed, 1 failed
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1798278624148.json
+        Caused by:
+        java.lang.ClassNotFoundException: com.google.gson.Gson
+            at java.base/jdk.internal.loader.BuiltinClassLoader.loadClass(BuiltinClassLoader.java:641)
+            at java.base/jdk.internal.loader.ClassLoaders$AppClassLoader.loadClass(ClassLoaders.java:188)
+            at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:526)
+            ... 2 more
+
+StockMigrationTest > invalidHoldingsCannotCorruptLiveData() FAILED
+    org.opentest4j.AssertionFailedError: Unexpected exception type thrown, expected: <java.lang.IllegalArgumentException> but was: <java.lang.NoClassDefFoundError>
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+        at app//org.junit.jupiter.api.AssertThrows.assertThrows(AssertThrows.java:67)
+        at app//org.junit.jupiter.api.AssertThrows.assertThrows(AssertThrows.java:35)
+        at app//org.junit.jupiter.api.Assertions.assertThrows(Assertions.java:3128)
+        at app//com.unsa.gs.globalstore.economy.StockMigrationTest.invalidHoldingsCannotCorruptLiveData(StockMigrationTest.java:11)
+
+        Caused by:
+        java.lang.NoClassDefFoundError: com/google/gson/Gson
+            at com.unsa.gs.globalstore.economy.StockMigration.prepare(StockMigration.java:6)
+            at com.unsa.gs.globalstore.economy.StockMigrationTest.lambda$invalidHoldingsCannotCorruptLiveData$0(StockMigrationTest.java:11)
+            at org.junit.jupiter.api.AssertThrows.assertThrows(AssertThrows.java:53)
+            ... 3 more
+
+            Caused by:
+            java.lang.ClassNotFoundException: com.google.gson.Gson
+                at com.unsa.gs.globalstore.economy.StockMigration.prepare(StockMigration.java:6)
+                ... 5 more
+
+43 tests completed, 2 failed
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1798291276045.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/Global-Store/Global-Store/build/reports/problems/problems-report.html
 
@@ -221,6 +254,6 @@ Caused by: org.gradle.api.internal.exceptions.MarkedVerificationException: There
 	... 30 more
 
 
-BUILD FAILED in 14s
+BUILD FAILED in 16s
 6 actionable tasks: 6 executed
 ```
