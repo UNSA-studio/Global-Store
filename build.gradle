@@ -38,3 +38,5 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 tasks.withType(Test).configureEach { useJUnitPlatform() }
+
+tasks.withType(Test).configureEach { testLogging { exceptionFormat = "full" } }

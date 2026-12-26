@@ -67,7 +67,7 @@ public final class MarketScreen extends Screen {
  private void wrapped(GuiGraphics g,String text,int x,int y,int w,int color){int row=0;for(var line:font.split(Component.literal(text),w)){g.drawString(font,line,left+x,top+y+row*11,color,false);row++;}}
  @Override public void render(GuiGraphics g,int mx,int my,float pt){
   g.fill(0,0,width,height,0xA010141C);g.fill(left+2,top+3,left+W+2,top+H+3,0x66000000);g.fill(left,top,left+W,top+H,BG);g.fill(left,top,left+3,top+H,ACCENT);
-  label(g,"GLOBAL STORE",12,10,TEXT);label(g,"全球交易终端",12,23,MUTED);
+  label(g,"GLOBAL STORE",12,10,TEXT);label(g,tab==6&&view!=null?(view.aiEnabled?"AI "+view.aiCount+"名 · "+view.aiTrades+"笔成交":"AI 已关闭"):"全球交易终端",12,23,MUTED);
   String bal=view==null?"连接中":String.format(Locale.ROOT,"%,d CC",view.balance);g.drawString(font,bal,left+W-12-font.width(bal),top+12,GOLD,false);
   if(view!=null)g.drawString(font,"信用 "+view.credit+"  |  "+(view.certified?"已认证":"未认证"),left+W-12-font.width("信用 "+view.credit+"  |  "+(view.certified?"已认证":"未认证")),top+25,MUTED,false);
   g.fill(left+61,top+38,left+238,top+248,PANEL);g.fill(left+241,top+38,left+371,top+248,PANEL);
@@ -90,7 +90,7 @@ public final class MarketScreen extends Screen {
  }
  private void renderDetail(GuiGraphics g){
   if(tab==4)return;Row r=selected();
-  if(tab==6){label(g,"服务端经济设置",249,49,TEXT);label(g,view!=null&&view.admin?"管理员 · 修改即保存":"只读 · 需要管理员",249,63,MUTED);if(view!=null){label(g,view.aiEnabled?"AI "+view.aiCount+"名 · 成交"+view.aiTrades:"AI 已关闭",9,232,ACCENT);}if(r!=null){wrapped(g,clip(r.name,100),249,79,112,GOLD);wrapped(g,"范围："+r.min+"～"+r.max,249,103,112,MUTED);}return;}
+  if(tab==6){label(g,"服务端经济设置",249,49,TEXT);label(g,view!=null&&view.admin?"管理员 · 修改即保存":"只读 · 需要管理员",249,63,MUTED);if(r!=null){wrapped(g,clip(r.name,100),249,79,112,GOLD);wrapped(g,"范围："+r.min+"～"+r.max,249,103,112,MUTED);}return;}
 if(r==null){wrapped(g,"选择左侧条目",249,52,112,TEXT);wrapped(g,tab==3?"选面值 → 填枚数 → 铸币\n存入仅潜行右键硬币，不另设存款按钮。":"查看价格、来源和数量，再确认操作。",249,76,112,MUTED);return;}
   label(g,clip(r.name,112),249,49,TEXT);label(g,clip(r.id,112),249,62,MUTED);
   label(g,(tab==3?"面值 ":"买入 ")+price(r.ask),249,78,GOLD);if(r.bid>0)label(g,"卖出 "+price(tab==2?r.bid*3/4:r.bid),249,92,ACCENT);
