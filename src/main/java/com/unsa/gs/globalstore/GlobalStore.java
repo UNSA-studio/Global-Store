@@ -20,5 +20,6 @@ public class GlobalStore {
         CoinRegistry.COINS.register(modEventBus);
         AccountCapability.ATTACHMENTS.register(modEventBus);
         ModConfigs.register();
+        modEventBus.addListener(com.unsa.gs.globalstore.network.Network::register);
     }
 }

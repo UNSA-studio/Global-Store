@@ -1,0 +1,6 @@
+package com.unsa.gs.globalstore.network;
+import java.util.*;
+public final class MarketView {
+ public static class Row {public String id,item="",name,kind,source;public long ask,bid,stock,previous,min,max,owned,cooldown;public int remaining;}
+ public static class View {public String token,tab,search,message="",company="";public boolean success,certified;public int page,pages,total,credit,pity;public long sequence,balance,debt,revision,lastNet;public List<Row> rows=new ArrayList<>();}
+}

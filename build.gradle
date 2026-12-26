@@ -15,7 +15,8 @@ repositories {
 }
 
 dependencies {
-    // 暂时不需要额外依赖，仅基础 NeoForge
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 neoForge {
@@ -35,3 +36,5 @@ neoForge {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
+
+tasks.withType(Test).configureEach { useJUnitPlatform() }

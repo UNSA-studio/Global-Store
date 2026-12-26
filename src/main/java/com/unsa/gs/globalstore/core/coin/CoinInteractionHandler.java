@@ -1,30 +1,19 @@
 package com.unsa.gs.globalstore.core.coin;
-
 import com.unsa.gs.globalstore.GlobalStore;
-import com.unsa.gs.globalstore.capability.PlayerAccount;
-import net.minecraft.world.InteractionResult;
+import com.unsa.gs.globalstore.economy.EconomyService;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.network.chat.Component;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-
-@EventBusSubscriber(modid = GlobalStore.MODID)
-public class CoinInteractionHandler {
-
-    @SubscribeEvent
-    public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
-        // 只在服务端处理
-        if (event.getSide().isClient()) return;
-        Player player = event.getEntity();
-        ItemStack stack = event.getItemStack();
-        if (!player.isCrouching()) return;
-        if (!(stack.getItem() instanceof CoinItem coin)) return;
-
-        long value = coin.getCoinValue() * stack.getCount();
-        PlayerAccount account = player.getData(com.unsa.gs.globalstore.capability.AccountCapability.PLAYER_ACCOUNT.get());
-        account.addBalance(value);
-        stack.setCount(0);  // 服务端直接清空，自动同步
-        event.setCanceled(true);
-    }
+@EventBusSubscriber(modid=GlobalStore.MODID)
+public final class CoinInteractionHandler {
+ public static boolean isDeposit(Player p,ItemStack stack){return p.isCrouching() && !stack.isEmpty() && stack.getItem() instanceof CoinItem;}
+ public static void deposit(Player p,ItemStack stack){if(p instanceof ServerPlayer s){try{s.displayClientMessage(Component.literal(EconomyService.deposit(s,stack)),true);}catch(IllegalArgumentException|ArithmeticException ex){s.displayClientMessage(Component.literal("存入失败："+ex.getMessage()),true);}}}
+ @SubscribeEvent public static void block(PlayerInteractEvent.RightClickBlock e){if(isDeposit(e.getEntity(),e.getItemStack())){deposit(e.getEntity(),e.getItemStack());e.setCancellationResult(InteractionResult.SUCCESS);e.setCanceled(true);}}
+ @SubscribeEvent public static void entity(PlayerInteractEvent.EntityInteract e){if(isDeposit(e.getEntity(),e.getItemStack())){deposit(e.getEntity(),e.getItemStack());e.setCancellationResult(InteractionResult.SUCCESS);e.setCanceled(true);}}
+ @SubscribeEvent public static void specific(PlayerInteractEvent.EntityInteractSpecific e){if(isDeposit(e.getEntity(),e.getItemStack())){deposit(e.getEntity(),e.getItemStack());e.setCancellationResult(InteractionResult.SUCCESS);e.setCanceled(true);}}
 }

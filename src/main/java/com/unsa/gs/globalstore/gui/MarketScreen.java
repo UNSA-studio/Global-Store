@@ -1,343 +1,109 @@
 package com.unsa.gs.globalstore.gui;
 
-import com.unsa.gs.globalstore.capability.PlayerAccount;
-import com.unsa.gs.globalstore.core.bank.BankManager;
-import com.unsa.gs.globalstore.core.market.*;
-import com.unsa.gs.globalstore.core.stock.*;
-import com.unsa.gs.globalstore.network.GuiActionPacket;
-import net.minecraft.client.Minecraft;
+import com.google.gson.Gson;
+
+import com.unsa.gs.globalstore.network.MarketView.Row;
+import com.unsa.gs.globalstore.network.MarketView.View;
+import com.unsa.gs.globalstore.network.*;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.Renderable;
+import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.*;
 import net.neoforged.neoforge.network.PacketDistributor;
-
 import java.util.*;
+import java.util.function.Consumer;
 
-public class MarketScreen extends Screen {
-    private static final int WIDTH = 380, HEIGHT = 270;
-    private static final String[] TAB_NAMES = {"市场", "黑市", "回收", "银行", "彩票", "股票"};
-    private static final String[][] COIN_BUTTONS = {
-        {"铸 CDMC", "11,100000000000"},
-        {"铸 DMC", "11,1000000000"},
-        {"铸 PC", "11,100000"},
-        {"铸 TC", "11,100"},
-        {"铸 CC", "11,1"},
-    };
-    private int guiLeft, guiTop, selectedTab;
-    private double scrollOffset;
-    private boolean isDragging;
-    private double dragStartY, startScroll;
-    private List<MarketItemData> marketItems = new ArrayList<>();
-    private String statusMsg = "";
-    private Item selectedItem = null;
-    private String selectedStockSymbol = "";
-
-    public MarketScreen() {
-        super(Component.translatable("gui.globalstore.market"));
-        marketItems = new ArrayList<>(GlobalMarket.MARKET_ITEMS.values());
-    }
-
-    public void setStatus(String msg) { this.statusMsg = msg; }
-
-    @Override
-    protected void init() {
-        super.init();
-        this.guiLeft = (this.width - WIDTH) / 2;
-        this.guiTop = (this.height - HEIGHT) / 2;
-        statusMsg = ""; selectedTab = 0; selectedItem = null; selectedStockSymbol = "";
-        scrollOffset = 0;
-        refreshButtons();
-    }
-
-    private String itemKey(Item item) {
-        var key = BuiltInRegistries.ITEM.getKey(item);
-        return key != null ? key.toString() : "";
-    }
-
-    private void refreshButtons() {
-        clearWidgets();
-        for (int i = 0; i < TAB_NAMES.length; i++) {
-            final int ti = i;
-            addRenderableWidget(Button.builder(Component.literal(TAB_NAMES[i]), btn -> {
-                selectedTab = ti; scrollOffset = 0; statusMsg = "";
-                selectedItem = null; selectedStockSymbol = "";
-                refreshButtons();
-            }).pos(guiLeft + 6, guiTop + 20 + i * 18).size(55, 16).build());
-        }
-        int rX = guiLeft + 255;
-
-        switch (selectedTab) {
-            case 0 -> {
-                addRenderableWidget(Button.builder(Component.literal("买 1"), btn ->
-                    sendTradeAction(3, 1)).pos(rX, guiTop + 200).size(50, 18).build());
-                addRenderableWidget(Button.builder(Component.literal("买 10"), btn ->
-                    sendTradeAction(3, 10)).pos(rX + 52, guiTop + 200).size(50, 18).build());
-                addRenderableWidget(Button.builder(Component.literal("卖 1"), btn ->
-                    sendTradeAction(4, 1)).pos(rX, guiTop + 220).size(50, 18).build());
-                addRenderableWidget(Button.builder(Component.literal("卖 10"), btn ->
-                    sendTradeAction(4, 10)).pos(rX + 52, guiTop + 220).size(50, 18).build());
-            }
-            case 1 ->
-                addRenderableWidget(Button.builder(Component.literal("购买选中"), btn ->
-                    sendAction(6)).pos(rX, guiTop + 200).size(105, 18).build());
-            case 2 -> {
-                addRenderableWidget(Button.builder(Component.literal("回收 1"), btn ->
-                    sendTradeAction(5, 1)).pos(rX, guiTop + 200).size(50, 18).build());
-                addRenderableWidget(Button.builder(Component.literal("回收 10"), btn ->
-                    sendTradeAction(5, 10)).pos(rX + 52, guiTop + 200).size(50, 18).build());
-            }
-            case 3 -> {
-                int by = guiTop + 168;
-                for (String[] cb : COIN_BUTTONS) {
-                    final String label = cb[0];
-                    final String[] parts = cb[1].split(",");
-                    final int action = Integer.parseInt(parts[0]);
-                    final long amount = Long.parseLong(parts[1]);
-                    addRenderableWidget(Button.builder(Component.literal(label), bt ->
-                        PacketDistributor.sendToServer(new GuiActionPacket(action, amount)))
-                        .pos(rX, by).size(105, 16).build());
-                    by += 18;
-                }
-                addRenderableWidget(Button.builder(Component.literal("取款 100"), btn ->
-                    PacketDistributor.sendToServer(new GuiActionPacket(8, 100)))
-                    .pos(rX, guiTop + 258).size(52, 16).build());
-                addRenderableWidget(Button.builder(Component.literal("信+1"), btn ->
-                    PacketDistributor.sendToServer(new GuiActionPacket(1, 1)))
-                    .pos(rX + 54, guiTop + 258).size(30, 16).build());
-                addRenderableWidget(Button.builder(Component.literal("证明"), btn ->
-                    PacketDistributor.sendToServer(new GuiActionPacket(2, 0)))
-                    .pos(rX + 86, guiTop + 258).size(34, 16).build());
-            }
-            case 4 ->
-                addRenderableWidget(Button.builder(Component.literal("旋转 (10CC)"), btn ->
-                    PacketDistributor.sendToServer(new GuiActionPacket(0, 0)))
-                    .pos(rX, guiTop + 225).size(105, 20).build());
-            case 5 -> {
-                addRenderableWidget(Button.builder(Component.literal("买 10 股"), btn ->
-                    sendStockAction(9, 10)).pos(rX, guiTop + 200).size(105, 18).build());
-                addRenderableWidget(Button.builder(Component.literal("卖 10 股"), btn ->
-                    sendStockAction(10, 10)).pos(rX, guiTop + 220).size(105, 18).build());
-            }
-        }
-    }
-
-    private void sendTradeAction(int action, int amount) {
-        if (selectedItem == null) { statusMsg = "请先点击一个物品"; return; }
-        statusMsg = "操作中...";
-        PacketDistributor.sendToServer(new GuiActionPacket(action, 0, itemKey(selectedItem), amount));
-    }
-
-    private void sendAction(int action) {
-        if (selectedItem == null) { statusMsg = "请先点击一个物品"; return; }
-        statusMsg = "操作中...";
-        PacketDistributor.sendToServer(new GuiActionPacket(action, 0, itemKey(selectedItem), 1));
-    }
-
-    private void sendStockAction(int action, int amount) {
-        if (selectedStockSymbol.isEmpty()) { statusMsg = "请先点击一个公司"; return; }
-        statusMsg = "操作中...";
-        PacketDistributor.sendToServer(new GuiActionPacket(action, 0, selectedStockSymbol, amount));
-    }
-
-    @Override
-    public void render(GuiGraphics g, int mx, int my, float pt) {
-        g.fillGradient(guiLeft, guiTop, guiLeft + WIDTH, guiTop + HEIGHT, 0xE0101010, 0xE0101010);
-        drawBorder(g, guiLeft, guiTop, WIDTH, HEIGHT, 0xFFFFFFFF);
-        g.drawCenteredString(font, title, width / 2, guiTop - 10, 0xFFFFFF);
-        int cx = guiLeft + 68, cy = guiTop + 18, cw = 180, ch = 240;
-        g.enableScissor(cx, cy, cx + cw, cy + ch);
-        int ry = cy + (int)-scrollOffset;
-        switch (selectedTab) {
-            case 0 -> renderMarket(g, cx, ry, cw);
-            case 1 -> renderBlackMarket(g, cx, ry, cw);
-            case 2 -> renderRecycle(g, cx, ry, cw);
-            case 3 -> renderBank(g, cx, ry, cw);
-            case 4 -> renderLottery(g, cx, ry, cw);
-            case 5 -> renderStock(g, cx, ry, cw);
-        }
-        g.disableScissor();
-        if (!statusMsg.isEmpty())
-            g.drawString(font, statusMsg, guiLeft + 68, guiTop + 255, 0xFFFF55);
-        String sel = "";
-        if (selectedItem != null)
-            sel = "物品: " + new ItemStack(selectedItem).getHoverName().getString();
-        else if (!selectedStockSymbol.isEmpty())
-            sel = "股票: " + selectedStockSymbol;
-        if (!sel.isEmpty())
-            g.drawString(font, sel, guiLeft + 68, guiTop + 258, 0x00FF00);
-        for (Renderable r : this.renderables) r.render(g, mx, my, pt);
-    }
-
-    private void renderMarket(GuiGraphics g, int x, int y, int w) {
-        if (marketItems.isEmpty()) { g.drawString(font, "加载中...", x + 4, y + 4, 0xCCCCCC); return; }
-        int ry = y;
-        for (MarketItemData d : marketItems) {
-            if (ry > y + 250) break;
-            boolean sel = selectedItem == d.getItem();
-            g.fill(x + 2, ry, x + w - 12, ry + 36, sel ? 0xFF444444 : 0x80000000);
-            ItemStack st = new ItemStack(d.getItem());
-            g.renderItem(st, x + 3, ry + 3);
-            String nm = st.getHoverName().getString();
-            if (nm.length() > 18) nm = nm.substring(0, 18);
-            g.drawString(font, nm, x + 22, ry + 4, 0xFFFFFF);
-            g.drawString(font, "库存:" + d.getStock(), x + 22, ry + 16, 0xAAAAAA);
-            g.drawString(font, "买:" + d.getCurrentSellPrice() + " 卖:" + d.getCurrentBuyPrice(),
-                x + 100, ry + 4, 0x00FF00);
-            long prev = d.getPreviousPrice();
-            String tr = d.getCurrentSellPrice() > prev ? "↑" : (d.getCurrentSellPrice() < prev ? "↓" : "→");
-            g.drawString(font, tr, x + 100, ry + 16, 0xFFFF00);
-            ry += 38;
-        }
-    }
-
-    private void renderBlackMarket(GuiGraphics g, int x, int y, int w) {
-        int ry = y;
-        if (!BlackMarket.DAILY_SPECIALS.isEmpty()) {
-            g.drawString(font, "=== 每日特价 ===", x + 4, ry, 0xFF5500); ry += 14;
-            for (BlackMarket.DailySpecialOffer s : BlackMarket.DAILY_SPECIALS) {
-                g.fill(x + 2, ry, x + w - 12, ry + 20, selectedItem == s.item.getItem() ? 0xFF444444 : 0x80000000);
-                g.drawString(font, s.item.getHoverName().getString() + " " + s.price + "CC x" + s.remainingStock,
-                    x + 4, ry + 4, 0xFFAA00);
-                ry += 22;
-            }
-        }
-        g.drawString(font, "=== 黑市 ===", x + 4, ry, 0xFFAA00); ry += 14;
-        for (BlackMarket.BlackMarketOffer o : BlackMarket.DAILY_OFFERS) {
-            g.fill(x + 2, ry, x + w - 12, ry + 22, selectedItem == o.item.getItem() ? 0xFF444444 : 0x80000000);
-            g.renderItem(o.item, x + 4, ry + 2);
-            g.drawString(font, o.item.getHoverName().getString() + " " + o.priceInCC + " CC",
-                x + 24, ry + 6, 0xFF5555);
-            ry += 24;
-        }
-    }
-
-    private void renderRecycle(GuiGraphics g, int x, int y, int w) {
-        g.drawString(font, "回收 (60%买入价)", x + 4, y + 4, 0xCCCCCC);
-        int ry = y + 20;
-        for (MarketItemData d : marketItems) {
-            if (ry > y + 230) break;
-            long pr = (long)(d.getCurrentBuyPrice() * 0.6);
-            g.fill(x + 2, ry, x + w - 12, ry + 14, selectedItem == d.getItem() ? 0xFF444444 : 0x80000000);
-            g.drawString(font, d.getItem().getDescription().getString() + ": " + pr + " CC", x + 4, ry + 4, 0xAAAAAA);
-            ry += 16;
-        }
-    }
-
-    private void renderBank(GuiGraphics g, int x, int y, int w) {
-        Player p = Minecraft.getInstance().player;
-        if (p == null) return;
-        long dep = BankManager.getDeposit(p.getUUID());
-        PlayerAccount ac = p.getData(com.unsa.gs.globalstore.capability.AccountCapability.PLAYER_ACCOUNT.get());
-        long bal = ac != null ? ac.getBalance() : 0;
-        int sc = CreditScore.getScore(p);
-        boolean cert = PlayerCompany.isCertified(p);
-        int ry = y;
-        g.drawString(font, "余额: " + String.format("%,d", bal) + " CC", x + 4, ry, 0xFFFFFF); ry += 14;
-        g.drawString(font, "存款: " + String.format("%,d", dep) + " CC (利率 " +
-            String.format("%.2f%%", BankManager.getInterestRate(dep) * 100) + ")", x + 4, ry, 0xFFFFFF); ry += 14;
-        g.drawString(font, "存款方式: 潜行+右键硬币", x + 4, ry, 0xAAAAAA); ry += 14;
-        int scCol = sc >= 90 ? 0x00FF00 : (sc >= 30 ? 0xFFFF00 : 0xFF5555);
-        g.drawString(font, "信用: " + sc + "/100", x + 4, ry, scCol); ry += 14;
-        g.drawString(font, cert ? "已认证 ✓" : "未认证", x + 4, ry, cert ? 0x00FF00 : 0xFF5555);
-    }
-
-    private void renderLottery(GuiGraphics g, int x, int y, int w) {
-        g.drawString(font, "10CC/注 | 10%翻倍 20%赢半", x + 4, y + 4, 0xCCCCCC);
-        g.drawString(font, "20%不赚 20%赔半 30%全赔", x + 4, y + 16, 0xCCCCCC);
-        g.drawString(font, "10次未中触发保底", x + 4, y + 30, 0xFFFF55);
-    }
-
-    private void renderStock(GuiGraphics g, int x, int y, int w) {
-        if (StockMarket.COMPANIES.isEmpty()) { g.drawString(font, "加载中...", x + 4, y + 4, 0xCCCCCC); return; }
-        int ry = y;
-        Player p = Minecraft.getInstance().player;
-        for (var e : StockMarket.COMPANIES.entrySet()) {
-            StockCompany sc = e.getValue();
-            boolean sel = e.getKey().equals(selectedStockSymbol);
-            g.fill(x + 2, ry, x + w - 12, ry + 36, sel ? 0xFF444444 : 0x80000000);
-            g.drawString(font, sc.name + " (" + e.getKey() + ")", x + 6, ry + 4, 0xFFFFFF);
-            g.drawString(font, "股价: " + String.format("%,d", sc.getPrice()) + " CC  可购: " + sc.getAvailableShares(),
-                x + 6, ry + 16, 0x00FF00);
-            if (p != null)
-                g.drawString(font, "持仓: " + sc.getPlayerShares(p.getUUID()) + " 股", x + 6, ry + 26, 0xAAAAAA);
-            ry += 38;
-        }
-    }
-
-    private void drawBorder(GuiGraphics g, int x, int y, int w, int h, int c) {
-        g.fill(x, y, x + w, y + 1, c); g.fill(x, y + h - 1, x + w, y + h, c);
-        g.fill(x, y, x + 1, y + h, c); g.fill(x + w - 1, y, x + w, y + h, c);
-    }
-
-    @Override
-    public boolean mouseClicked(double mx, double my, int btn) {
-        int cx = guiLeft + 68, cy = guiTop + 18, cw = 180, ch = 240;
-        if (mx >= cx && mx <= cx + cw && my >= cy && my <= cy + ch) {
-            double ry = my - cy + scrollOffset;
-            selectedStockSymbol = ""; // 在非股票标签清除股票选中
-            switch (selectedTab) {
-                case 0 -> {
-                    int idx = (int)(ry / 38);
-                    if (idx >= 0 && idx < marketItems.size()) {
-                        selectedItem = marketItems.get(idx).getItem();
-                        statusMsg = "选中: " + new ItemStack(selectedItem).getHoverName().getString();
-                        return true;
-                    }
-                }
-                case 1 -> {
-                    int idx = (int)((ry - (BlackMarket.DAILY_SPECIALS.isEmpty() ? 0 :
-                        14 + BlackMarket.DAILY_SPECIALS.size() * 22)) / 24);
-                    if (idx >= 0 && idx < BlackMarket.DAILY_OFFERS.size()) {
-                        selectedItem = BlackMarket.DAILY_OFFERS.get(idx).item.getItem();
-                        statusMsg = "选中: " + selectedItem.getDescription().getString();
-                        return true;
-                    }
-                }
-                case 2 -> {
-                    int idx = (int)((ry - 20) / 16);
-                    if (idx >= 0 && idx < marketItems.size()) {
-                        selectedItem = marketItems.get(idx).getItem();
-                        statusMsg = "选中: " + selectedItem.getDescription().getString();
-                        return true;
-                    }
-                }
-                case 5 -> {
-                    selectedItem = null; // 清除物品选中
-                    int idx = (int)(ry / 38);
-                    int i = 0;
-                    for (var e : StockMarket.COMPANIES.entrySet()) {
-                        if (i == idx) {
-                            selectedStockSymbol = e.getKey();
-                            statusMsg = "选中: " + e.getValue().name + " (" + e.getKey() + ")";
-                            return true;
-                        }
-                        i++;
-                    }
-                }
-            }
-        }
-        int sbX = cx + cw - 4;
-        if (mx >= sbX && mx <= sbX + 4 && my >= cy && my <= cy + ch) {
-            isDragging = true; dragStartY = my; startScroll = scrollOffset; return true;
-        }
-        return super.mouseClicked(mx, my, btn);
-    }
-
-    @Override public boolean mouseReleased(double mx, double my, int b) { isDragging = false; return super.mouseReleased(mx, my, b); }
-    @Override public boolean mouseDragged(double mx, double my, int b, double dx, double dy) {
-        if (isDragging) { int ch = 240; int ti = selectedTab == 5 ? StockMarket.COMPANIES.size() * 38 : marketItems.size() * 38;
-            double ms = Math.max(0, ti - ch); scrollOffset = Math.max(0, Math.min(ms, startScroll + (my - dragStartY) / ch * ms)); return true; }
-        return super.mouseDragged(mx, my, b, dx, dy);
-    }
-    @Override public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        int ch = 240; int ti = selectedTab == 5 ? StockMarket.COMPANIES.size() * 38 : marketItems.size() * 38;
-        double ms = Math.max(0, ti - ch); scrollOffset = Math.max(0, Math.min(ms, scrollOffset - sy * 10)); return true;
-    }
-    @Override public boolean isPauseScreen() { return false; }
+/** Fixed-size native Minecraft interface. Lists and outcomes always come from the server. */
+public final class MarketScreen extends Screen {
+ private static final int W=380,H=270,BG=0xFF101B26,PANEL=0xFF172634,SOFT=0xFF203444,TEXT=0xFFE6F1F5,MUTED=0xFFA6BCC9,ACCENT=0xFF5EE0BF,GOLD=0xFFFFD185,RED=0xFFFF9494;
+ private static final String[] IDS={"market","black","recycle","bank","lottery","stock"},LABELS={"市场","黑市","回收","银行","抽奖","股票"};
+ private int left,top,tab=0,page=0;private String selected="",searchValue="",status="连接服务端…",token="";private boolean good=true,pending=false,modal=false,showResult=false,initial=true;
+ private long sequence,queryAt=0,requestAt=0,lotteryUntil=0,openedAt=0;
+ private View view;private EditBox search,quantity,symbol,company,issue;
+ private final List<Button> actions=new ArrayList<>();private Button previous,next;
+ public MarketScreen(){super(Component.translatable("gui.globalstore.market"));}
+ @Override protected void init(){left=(width-W)/2;top=(height-H)/2;build();if(initial){initial=false;openedAt=System.currentTimeMillis();send("open","",0,"",false);}else query();}
+ private void button(String text,int x,int y,int w,Consumer<Button> fn){Button b=Button.builder(Component.literal(text),fn::accept).bounds(left+x,top+y,w,18).build();addRenderableWidget(b);}
+ private void action(String text,int x,int y,int w,Consumer<Button> fn){Button b=Button.builder(Component.literal(text),fn::accept).bounds(left+x,top+y,w,18).build();actions.add(b);addRenderableWidget(b);}
+ private EditBox input(String hint,int x,int y,int w,String value,int max){EditBox box=new EditBox(font,left+x,top+y,w,17,Component.literal(hint));box.setMaxLength(max);box.setHint(Component.literal(hint));box.setValue(value);addRenderableWidget(box);return box;}
+ private void build(){
+  String count=quantity==null?"1":quantity.getValue();clearWidgets();actions.clear();
+  for(int i=0;i<IDS.length;i++){final int t=i;button(LABELS[i],8,47+i*27,47,b->{tab=t;page=0;selected="";modal=false;searchValue="";view=null;status="读取"+LABELS[t]+"…";queryAt=0;build();query();});}
+  if(modal){symbol=input("公司代码 2-8位",90,88,193,"",8);company=input("公司名称",90,118,193,"",24);issue=input("发行价 CC",90,148,193,"100",7);action("确认实缴并发行",90,186,120,b->{try{send("company",symbol.getValue(),Long.parseLong(issue.getValue()),company.getValue(),true);}catch(NumberFormatException ex){feedback("发行价请输入整数",false);}});button("返回",218,186,65,b->{modal=false;build();});return;}
+  search=input("搜索名称 / 模组 / ID",65,43,167,searchValue,64);search.setResponder(s->{searchValue=s;page=0;selected="";queryAt=System.currentTimeMillis()+250;});
+  previous=Button.builder(Component.literal("上一页"),b->{if(page>0){page--;selected="";query();}}).bounds(left+65,top+229,52,17).build();addRenderableWidget(previous);
+  next=Button.builder(Component.literal("下一页"),b->{if(view!=null && page+1<view.pages){page++;selected="";query();}}).bounds(left+180,top+229,52,17).build();addRenderableWidget(next);
+  quantity=input("数量",246,142,114,count,4);quantity.visible=tab!=4;quantity.active=tab!=4;search.visible=tab!=4;search.active=tab!=4;quantity.setFilter(s->s.isEmpty()||s.matches("[0-9]{1,4}"));
+  switch(tab){
+   case 0->{action("买入",246,170,55,b->trade("buy"));action("卖出",305,170,55,b->trade("sell"));}
+   case 1->action("购买 / 抢购",246,170,114,b->{Row r=selected();if(r!=null)trade(r.kind.equals("special")?"special_buy":"black_buy");});
+   case 2->action("确认回收",246,170,114,b->trade("recycle"));
+   case 3->{action("铸造所选硬币",246,166,114,b->trade("mint"));action("信用 +1",246,189,55,b->send("credit","",1,"",true));action("信用 +10",305,189,55,b->send("credit","",10,"",true));action("申请合格证明",246,212,114,b->send("certify","",0,"",true));}
+   case 4->action("抽一次 · 10 CC",246,170,114,b->{showResult=false;lotteryUntil=System.currentTimeMillis()+1600;send("lottery","",0,"",true);});
+   case 5->{action("买入股票",246,168,114,b->trade("stock_buy"));action("卖出股票",246,190,114,b->trade("stock_sell"));action("创建我的公司",246,212,114,b->{modal=true;build();});}
+  }
+ }
+ private Row selected(){if(view==null)return null;return view.rows.stream().filter(r->r.id.equals(selected)).findFirst().orElse(null);}
+ private void trade(String action){Row row=selected();if(row==null){feedback("请先选择左侧条目",false);return;}try{int n=Integer.parseInt(quantity.getValue());if(n<1||n>4096)throw new NumberFormatException();send(action,row.id,n,"",true);}catch(NumberFormatException ex){feedback("数量请输入1～4096的整数",false);}}
+ private void send(String action,String target,long value,String extra,boolean mutation){if(mutation && pending)return;if(!action.equals("open") && token.isEmpty()){feedback("尚未连接，请稍候",false);return;}if(mutation){pending=true;requestAt=System.currentTimeMillis();status="服务端正在确认…";}PacketDistributor.sendToServer(new GuiActionPacket(token,++sequence,action,target,value,extra));}
+ private void query(){if(!token.isEmpty())send("query",IDS[tab],page,searchValue,false);}
+ public void receive(String json){
+  try{View v=new Gson().fromJson(json,View.class);if(v==null||v.rows==null||v.token==null)return;boolean first=token.isEmpty();token=v.token;sequence=Math.max(sequence,v.sequence);
+   if(!v.tab.equals(IDS[tab])){if(first)query();return;}view=v;page=v.page;if(!selected.isEmpty() && selected()==null)selected="";
+   if(!v.message.isEmpty()){feedback(v.message,v.success);pending=false;if(tab==4){showResult=true;if(!v.success)lotteryUntil=0;}if(modal&&v.success){modal=false;build();}}
+   else if(first){status="已连接 · 服务端权威数据";}
+  }catch(RuntimeException ex){feedback("无法解析服务端数据，请确认客户端与服务端版本一致",false);pending=false;}
+ }
+ private void feedback(String text,boolean ok){status=text;good=ok;}
+ @Override public void tick(){long now=System.currentTimeMillis();if(queryAt>0&&now>=queryAt){queryAt=0;query();}if(token.isEmpty()&&now-openedAt>5000){openedAt=now;send("open","",0,"",false);status="正在重新连接服务端…";}if(pending&&now-requestAt>8000){pending=false;feedback("响应超时，请检查服务端；不会自动重复扣款",false);query();}for(Button b:actions)b.active=!pending && (tab!=4||now>=lotteryUntil) && !token.isEmpty();if(previous!=null){previous.visible=tab!=4&&!modal;previous.active=page>0;}if(next!=null){next.visible=tab!=4&&!modal;next.active=view!=null&&page+1<view.pages;}}
+ private void label(GuiGraphics g,String s,int x,int y,int color){g.drawString(font,s,left+x,top+y,color,false);}
+ private String clip(String s,int width){if(s==null)return "";return font.width(s)>width?font.plainSubstrByWidth(s,Math.max(0,width-9))+"…":s;}
+ private String price(long milli){return String.format(Locale.ROOT,milli%1000==0?"%,.0f":"%,.3f",milli/1000.0)+" CC";}
+ private void wrapped(GuiGraphics g,String text,int x,int y,int w,int color){int row=0;for(var line:font.split(Component.literal(text),w)){g.drawString(font,line,left+x,top+y+row*11,color,false);row++;}}
+ @Override public void render(GuiGraphics g,int mx,int my,float pt){
+  g.fill(0,0,width,height,0xA010141C);g.fill(left+2,top+3,left+W+2,top+H+3,0x66000000);g.fill(left,top,left+W,top+H,BG);g.fill(left,top,left+3,top+H,ACCENT);
+  label(g,"GLOBAL STORE",12,10,TEXT);label(g,"全球交易终端",12,23,MUTED);
+  String bal=view==null?"连接中":String.format(Locale.ROOT,"%,d CC",view.balance);g.drawString(font,bal,left+W-12-font.width(bal),top+12,GOLD,false);
+  if(view!=null)g.drawString(font,"信用 "+view.credit+"  |  "+(view.certified?"已认证":"未认证"),left+W-12-font.width("信用 "+view.credit+"  |  "+(view.certified?"已认证":"未认证")),top+25,MUTED,false);
+  g.fill(left+61,top+38,left+238,top+248,PANEL);g.fill(left+241,top+38,left+371,top+248,PANEL);
+  for(int i=0;i<6;i++)if(i==tab)g.fill(left+6,top+45+i*27,left+8,top+67+i*27,ACCENT);
+  if(modal){g.fill(left+65,top+39,left+371,top+247,PANEL);label(g,"创建公司 / 实缴发行",89,49,TEXT);wrapped(g,"代码2～8位英数；发行10000股并归你持有。费用为发行价 × 10000 CC。",90,62,265,MUTED);for(var widget:this.renderables)widget.render(g,mx,my,pt);renderStatus(g,mx,my);return;}
+  if(tab==4)renderLottery(g);else renderRows(g,mx,my);renderDetail(g);
+  if(view!=null&&tab!=4)label(g,(page+1)+" / "+view.pages+" · "+view.total,120,233,MUTED);
+  for(var widget:this.renderables)widget.render(g,mx,my,pt);renderStatus(g,mx,my);
+ }
+ private void renderRows(GuiGraphics g,int mx,int my){
+  if(view==null){wrapped(g,"正在向服务端请求完整商品索引…",76,86,144,MUTED);return;}if(view.rows.isEmpty()){wrapped(g,searchValue.isEmpty()?"当前列表没有商品":"没有匹配结果，请修改搜索词",76,86,144,MUTED);return;}
+  for(int i=0;i<view.rows.size();i++){Row r=view.rows.get(i);int y=65+i*20;boolean chosen=r.id.equals(selected),hover=mx>=left+65&&mx<left+232&&my>=top+y&&my<top+y+19;
+   g.fill(left+65,top+y,left+232,top+y+19,chosen?0xFF284D53:hover?SOFT:PANEL);
+   if(!r.item.isEmpty()){ResourceLocation id=ResourceLocation.tryParse(r.item);if(id!=null)g.renderItem(new ItemStack(BuiltInRegistries.ITEM.get(id)),left+67,top+y+1);}
+   String name=r.name;if(!r.item.isEmpty())name=new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(r.item))).getHoverName().getString();
+   label(g,clip(name,142),86,y+1,chosen?ACCENT:TEXT);label(g,clip((r.kind.equals("special")?"特价 · ":"")+price(r.ask),142),86,y+10,r.kind.equals("special")?GOLD:MUTED);
+  }
+ }
+ private void renderDetail(GuiGraphics g){
+  if(tab==4)return;Row r=selected();if(r==null){wrapped(g,"选择左侧条目",249,52,112,TEXT);wrapped(g,tab==3?"选面值 → 填枚数 → 铸币\n存入仅潜行右键硬币，不另设存款按钮。":"查看价格、来源和数量，再确认操作。",249,76,112,MUTED);return;}
+  label(g,clip(r.name,112),249,49,TEXT);label(g,clip(r.id,112),249,62,MUTED);
+  label(g,(tab==3?"面值 ":"买入 ")+price(r.ask),249,78,GOLD);if(r.bid>0)label(g,"卖出 "+price(tab==2?r.bid*3/4:r.bid),249,92,ACCENT);
+  String line=switch(r.kind){case "black"->"限购剩余 "+r.remaining+" / 10";case "coin"->"面值固定 · 不收手续费";case "special"->"全服剩余 "+r.remaining;case "stock"->"持仓 "+r.owned+" / 可购 "+r.stock;default->"库存 "+r.stock;};label(g,clip(line,112),249,108,MUTED);
+  label(g,"数量 / 枚数 / 股数",249,128,MUTED);
+  if(tab==0 || tab==1 || tab==2)wrapped(g,clip(r.source,95),249,199,112,MUTED);
+  if(r.cooldown>0)label(g,"大额间隔 "+(r.cooldown+59999)/60000+" 分钟",249,234,RED);
+ }
+ private void renderLottery(GuiGraphics g){
+  label(g,"好运抽签",76,48,TEXT);wrapped(g,"每注10 CC · 结果由服务端结算",76,66,145,MUTED);
+  boolean spinning=System.currentTimeMillis()<lotteryUntil;int y=105;String[] symbols={"CC","TC","PC","DMC","CDMC"};
+  for(int i=0;i<3;i++){int x=75+i*49;g.fill(left+x,top+y,left+x+43,top+y+42,SOFT);String text=spinning?symbols[(int)((System.currentTimeMillis()/100+i)%symbols.length)]:"★";g.drawCenteredString(font,text,left+x+21,top+y+16,spinning?GOLD:ACCENT);}
+  wrapped(g,"10%净赚10 · 20%净赚5\n20%持平 · 20%亏5 · 30%亏10",76,162,149,MUTED);
+  wrapped(g,"连续9次未盈利后，第10次保证净赚5 CC。",76,201,145,GOLD);
+  label(g,"服务端开奖",249,52,TEXT);label(g,"费用 10 CC",249,77,GOLD);if(view!=null){label(g,"保底 "+view.pity+" / 9",249,100,MUTED);if(showResult&&!spinning)label(g,"本次 "+(view.lastNet>0?"+":"")+view.lastNet+" CC",249,125,view.lastNet>=0?ACCENT:RED);}
+ }
+ private void renderStatus(GuiGraphics g,int mx,int my){g.fill(left+7,top+251,left+373,top+266,0xFF0B141E);String text=status;if(view!=null&&view.debt>0)text="罚款待结清 "+view.debt+" CC · "+text;label(g,clip(text,356),11,254,good?ACCENT:RED);if(mx>=left+7&&mx<left+373&&my>=top+251&&my<top+266)g.renderTooltip(font,Component.literal(text),mx,my);}
+ @Override public boolean mouseClicked(double mx,double my,int button){if(!modal&&tab!=4&&view!=null&&button==0&&mx>=left+65&&mx<left+232&&my>=top+65&&my<top+225){int i=(int)(my-top-65)/20;if(i<view.rows.size()){selected=view.rows.get(i).id;return true;}}return super.mouseClicked(mx,my,button);}
+ @Override public boolean mouseScrolled(double mx,double my,double sx,double sy){if(!modal&&view!=null&&mx>=left+65&&mx<left+232&&my>=top+65&&my<top+225){int n=Math.max(0,Math.min(view.pages-1,page+(sy<0?1:-1)));if(n!=page){page=n;selected="";query();}return true;}return super.mouseScrolled(mx,my,sx,sy);}
+ @Override public void onClose(){if(!token.isEmpty())send("close","",0,"",false);super.onClose();}
+ @Override public boolean isPauseScreen(){return false;}
 }
