@@ -1,4 +1,4 @@
-> 历史失败日志。最新源码 `af3fe45f1307f124ea9d8326be74e67732bbea9d` 已在运行 51961755586 构建成功。请先查看 BUILD_STATUS.md，不要将下列旧错误当成当前错误。
+> 历史失败日志。最新源码 `96795900c9a0e4f910181adcb3a46d3c29a3aba7` 已在运行 51962159808 构建成功。请先查看 BUILD_STATUS.md，不要将下列旧错误当成当前错误。
 
 <!-- historical-build-failure -->
 

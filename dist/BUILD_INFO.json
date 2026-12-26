@@ -1,12 +1,12 @@
 {
-  "source_commit": "af3fe45f1307f124ea9d8326be74e67732bbea9d",
-  "run_id": 51961755586,
+  "source_commit": "96795900c9a0e4f910181adcb3a46d3c29a3aba7",
+  "run_id": 51962159808,
   "run_attempt": 1,
   "status": "success",
-  "sha256": "f4df6c231826d0a6728ff6c411e014b1dc494ab84a80aa2f4b7d664ade379ff7",
-  "bytes": 4892584,
+  "sha256": "be3ea0e7e1930b1c649ce4202f1ef7cea1ad275308d22c874c8bf370e4aabe14",
+  "bytes": 4892784,
   "java_tests": {
-    "tests": 52,
+    "tests": 53,
     "failures": 0,
     "errors": 0,
     "skipped": 0
