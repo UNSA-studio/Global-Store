@@ -56,6 +56,17 @@ public final class ModConfigs {
  public static final ModConfigSpec.IntValue AI_ORDER=number("aiMaxOrderQuantity");
  public static final ModConfigSpec.BooleanValue AI_MARKET=toggle("aiMarketEnabled");
  public static final ModConfigSpec.BooleanValue AI_STOCK=toggle("aiStocksEnabled");
+ public static final ModConfigSpec.IntValue BUSINESS_INTERVAL=number("businessIntervalSeconds");
+ public static final ModConfigSpec.IntValue BUSINESS_REVENUE=number("businessSalesBasisPoints");
+ public static final ModConfigSpec.IntValue BUSINESS_MATERIAL=number("businessMaterialBasisPoints");
+ public static final ModConfigSpec.IntValue BUSINESS_WAGES=number("businessWageBasisPoints");
+ public static final ModConfigSpec.IntValue BUSINESS_INTEREST=number("businessDebtInterestBP");
+ public static final ModConfigSpec.IntValue BUSINESS_PE=number("businessEarningsMultiple");
+ public static final ModConfigSpec.IntValue LARGE_TARGET=number("stockLegacyLargeTarget");
+ public static final ModConfigSpec.IntValue MEDIUM_TARGET=number("stockLegacyMediumTarget");
+ public static final ModConfigSpec.IntValue STOCK_DEPTH=number("stockOrderDepth");
+ public static final ModConfigSpec.IntValue STOCK_IMPACT=number("stockOrderImpactBP");
+ public static final ModConfigSpec.BooleanValue BUSINESS_CONSUMERS=toggle("businessConsumersEnabled");
  public static final ModConfigSpec SPEC=B.build();
  public static void register(){ModList.get().getModContainerById(GlobalStore.MODID).ifPresent(c->c.registerConfig(ModConfig.Type.COMMON,SPEC));}
 }

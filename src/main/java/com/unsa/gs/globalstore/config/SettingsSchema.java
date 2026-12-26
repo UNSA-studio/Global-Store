@@ -38,10 +38,10 @@ public final class SettingsSchema {
   number("stockTickSeconds","股票报价更新间隔 秒","真实采样，不是瞬间买入即抬价",10,2,300);
   number("candleSeconds","K线周期 秒","真实开高低收与成交量；更改后开启新周期",60,10,3600);
   number("candleHistoryLimit","保留K线根数","只保留真实采集历史，不伪造过去行情",120,20,240);
-  number("largeCompanyInitialPrice","大型公司初始股价 CC","仅新预设公司使用，不重估已有持仓",25000,1000,100000000);
+  number("largeCompanyInitialPrice","大型公司初始股价 CC","仅新预设公司使用，旧档通过独立合股迁移处理",1000000,1000,100000000);
   number("smallCompanyInitialPrice","小型公司初始股价 CC","仅新公司使用，小公司不保证上涨",150,1,1000000);
-  number("largeStockVolatilityBP","大型公司单轮波动 万分比","随机基本面噪声幅度",30,1,500);
-  number("smallStockVolatilityBP","小型公司单轮波动 万分比","通常比大公司波动更大",160,10,1000);
+  number("largeStockVolatilityBP","大型报价跟随速度 万分比","基本估值变化时每轮最多跟随该幅度，不生成随机波动",30,1,500);
+  number("smallStockVolatilityBP","小型报价跟随速度 万分比","跟随经营估值变化的速度，不生成随机波动",160,10,1000);
   number("companyIssueShares","玩家公司发行股数","创建时实缴资本=发行价×股数",10000,100,1000000);
   toggle("aiEnabled","AI交易系统","本地规则策略，不调用大模型；有资金、库存、持仓与成交记录",true);
   number("aiTraderCount","参与AI交易员数量","价值、趋势与再平衡策略；关闭不清空资产",12,1,64);
@@ -50,6 +50,17 @@ public final class SettingsSchema {
   number("aiMaxOrderQuantity","AI单笔最大数量","受预算、库存与持仓限制",16,1,256);
   toggle("aiMarketEnabled","AI参与商品市场","有钱才能买、有物才可卖，受定价和大宗规则约束",true);
   toggle("aiStocksEnabled","AI参与股票市场","增减持股与成交量，净订单延后影响行情",true);
+  number("businessIntervalSeconds","公司经营周期 秒","一次周期代表一个模拟经营日，离线不补算",60,10,3600);
+  number("businessSalesBasisPoints","经营基础产能 万分比","按生产资产计销售目标，再受行业需求、现金和客户预算限制",2,1,100);
+  number("businessMaterialBasisPoints","材料成本比例 万分比","原料行情升高会进一步提高材料成本",5500,0,20000);
+  number("businessWageBasisPoints","工资费用比例 万分比","真实从公司现金转入有限消费者钱包",2500,0,10000);
+  number("businessDebtInterestBP","经营负债周期利率 万分比","没有经营负债时不收利息",30,0,1000);
+  number("businessEarningsMultiple","经营利润估值倍数","最近24期平均利润年化后计估值，估值溢价有上限",8,0,50);
+  number("stockLegacyLargeTarget","大型公司合股目标报价 CC","旧股按比例合并，零股按旧价补偿，不凭空增加持仓价值",1000000,1000,100000000);
+  number("stockLegacyMediumTarget","中型公司合股目标报价 CC","只在首次迁移时生效，不反复合股",100000,100,10000000);
+  number("stockOrderDepth","股票基础订单深度","同样订单下大型股票深度高，小型股票更容易受订单影响",250,1,100000);
+  number("stockOrderImpactBP","每单位深度订单影响 万分比","逐股计算成交成本，不允许整批按旧价格买入后抬价套现",100,1,10000);
+  toggle("businessConsumersEnabled","有限NPC消费订单","消费者使用独立有限钱包；关闭后公司不再获得模拟销售收入",true);
  }
  public static final Map<String,Spec> ALL=Collections.unmodifiableMap(VALUES);
  public static Spec get(String id){Spec s=ALL.get(id);if(s==null)throw new IllegalArgumentException("Unknown setting");return s;}

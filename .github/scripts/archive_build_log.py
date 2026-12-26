@@ -91,8 +91,14 @@ def archive(root: Path, report: str, source: str, run_id: int, attempt: int) -> 
                     if old == report:
                         print("The failure log is already archived.")
                         return False
+                from build_status import render, newer, tests_from
+                status = worktree / "BUILD_STATUS.md"
+                if status.exists() and newer(status.read_text(), run_id, attempt):
+                    print("A newer build outcome is already recorded.")
+                    return False
+                status.write_text(render("failure", source, run_id, attempt, os.environ["GITHUB_REPOSITORY"], tests_from(root)), encoding="utf-8")
                 target.write_text(report, encoding="utf-8")
-                git(worktree, "add", "--", LOG_NAME)
+                git(worktree, "add", "--", LOG_NAME, "BUILD_STATUS.md")
                 git(worktree, "-c", "user.name=github-actions[bot]", "-c",
                     "user.email=41898282+github-actions[bot]@users.noreply.github.com",
                     "commit", "-m",

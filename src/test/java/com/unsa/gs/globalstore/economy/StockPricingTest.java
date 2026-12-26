@@ -1,0 +1,13 @@
+package com.unsa.gs.globalstore.economy;
+import org.junit.jupiter.api.Test;
+import com.unsa.gs.globalstore.economy.EconomyData.*;
+import static org.junit.jupiter.api.Assertions.*;
+class StockPricingTest {
+ Company company(){Company c=new Company();c.symbol="CURVE";c.price=c.quoteAnchor=1000000;c.total=c.available=10000;return c;}
+ @Test void everyRoundTripConservesCashAndCannotProfit(){for(int spread:new int[]{0,500,1000})for(int n:new int[]{1,4,32,250,1000,4096}){Company c=company();Bot b=new Bot();b.cash=100000000000L;long before=b.cash;var rules=new StockPricing.Rules(250,100,spread);assertNotNull(AiTraders.executeStock(b,c,n,true,rules));assertEquals(before,b.cash+c.exchangeCash);assertNotNull(AiTraders.executeStock(b,c,n,false,rules));assertTrue(b.cash<=before);assertEquals(before,b.cash+c.exchangeCash);assertEquals(0,c.orderPosition);assertEquals(c.total,c.available);}}
+ @Test void bulkOrderAndIndividualFillsHaveSameBuyCost(){Company batch=company(),single=company();var rules=new StockPricing.Rules(250,100,500);long bulk=StockPricing.quote(batch,100,true,rules).amount(),total=0;for(int i=0;i<100;i++){var q=StockPricing.quote(single,1,true,rules);total+=q.amount();StockPricing.apply(single,q);}assertEquals(bulk,total);}
+ @Test void staleQuoteCannotBeAppliedTwice(){Company c=company();var q=StockPricing.quote(c,2,true,new StockPricing.Rules(250,100,500));StockPricing.apply(c,q);long cash=c.exchangeCash;assertThrows(IllegalArgumentException.class,()->StockPricing.apply(c,q));assertEquals(cash,c.exchangeCash);assertEquals(9998,c.available);}
+ @Test void noUnfundedMarketMakerBuyback(){Company c=company();c.available=9990;Bot b=new Bot();b.stocks.put(c.symbol,10L);assertNull(AiTraders.executeStock(b,c,10,false,new StockPricing.Rules(250,100,500)));assertEquals(10,b.stocks.get(c.symbol));assertEquals(9990,c.available);assertEquals(0,b.cash);}
+ @Test void sameInputsProduceSameQuoteAndAnchorApproach(){Company c=company();var r=new StockPricing.Rules(250,100,500);assertEquals(StockPricing.quote(c,30,true,r),StockPricing.quote(c,30,true,r));assertEquals(1003000,StockPricing.approach(1000000,1500000,30));assertEquals(997000,StockPricing.approach(1000000,500000,30));}
+ @Test void candlePricesComeFromFillsNotIndicativeQuotes(){Company c=company();var q=StockPricing.quote(c,100,true,new StockPricing.Rules(10,100,500));StockPricing.apply(c,q);StockEngine.executed(c,q,1000,60,120);var bar=c.candles.get(0);assertEquals(q.firstFill(),bar.open);assertEquals(q.lastFill(),bar.close);assertEquals(q.high(),bar.high);assertEquals(q.low(),bar.low);assertEquals(100,bar.volume);}
+}
