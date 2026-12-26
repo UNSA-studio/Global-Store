@@ -109,5 +109,9 @@
   "globalstore.config.stockOrderImpactBP": "Stock order impact b p",
   "globalstore.config.stockOrderImpactBP.tooltip": "stockOrderImpactBP",
   "globalstore.config.businessConsumersEnabled": "Business consumers enabled",
-  "globalstore.config.businessConsumersEnabled.tooltip": "businessConsumersEnabled"
+  "globalstore.config.businessConsumersEnabled.tooltip": "businessConsumersEnabled",
+  "globalstore.config.marketBuyTax": "Buy Tax",
+  "globalstore.config.marketBuyTax.tooltip": "Percent per market order",
+  "globalstore.config.marketSellTax": "Sell Tax",
+  "globalstore.config.marketSellTax.tooltip": "Percent per market order"
 }

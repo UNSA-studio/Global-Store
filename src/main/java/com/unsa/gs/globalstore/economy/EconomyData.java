@@ -40,7 +40,7 @@ public final class EconomyData extends SavedData {
         public Map<String,Bot> bots=new LinkedHashMap<>();public int stockSeedVersion=0;public long aiTrades,aiVolume,aiStockVolume,aiMarketVolume;
     }
     public static class Account {
-        public long balance,debt,stockCashClaims; public int credit=100,pity=0;public boolean migrated,certified;public String company="";
+        public int change;public Set<String> favorites=new LinkedHashSet<>();public List<String> receipts=new ArrayList<>();public long balance,debt,stockCashClaims; public int credit=100,pity=0;public boolean migrated,certified;public String company="";
         public long lastLottery,lastNet,lotteryDay=-1,lotterySpent;public Map<String,Integer> tierPity=new HashMap<>();public String lastLotteryTier="low";
         public Map<String,Flow> flow=new HashMap<>();
         public Map<String,Integer> blackBought=new HashMap<>();
@@ -50,8 +50,8 @@ public final class EconomyData extends SavedData {
     public static class Market {public long ask,previous,stock=4096,netVolume,dailyVolume;}
     public static class Company {public String symbol,name,owner="",scale="player",sector="综合";public long price=100,total=100_000,available=100_000,previous=100,fairValue=100,netOrders,turnover;public int financeVersion;public long exchangeCash,quoteAnchor,orderPosition,quoteVersion,companyCash,fixedAssets,businessDebt,lastRevenue,lastMaterialCost,lastWages,lastInterest,lastDepreciation,lastProfit,businessCycles,lifetimeProfit,splitFactor=1,splitCompensation;public String migrationNote="";public List<Long> profitHistory=new ArrayList<>();public List<Candle> archivedCandles=new ArrayList<>();public int candlePeriod;public List<Candle> candles=new ArrayList<>();}
     public static class Candle {public long time,open,high,low,close,volume;}
-    public static class Bot {public String id,strategy;public long cash,trades,lastTrade,stockCashClaims,stockCursor;public Map<String,Long> stocks=new HashMap<>(),inventory=new HashMap<>();}
+    public static class Bot {public String id,strategy;public int change;public long cash,trades,lastTrade,stockCashClaims,stockCursor;public Map<String,Long> stocks=new HashMap<>(),inventory=new HashMap<>();}
     public static class SectorActivity {public long purchases,sales,boughtUnits,soldUnits,netDemandValue,demandGross;public long inputCostBP=10000;}
     public static class Special {public String id,item;public long price;public int remaining=1;}
-    public static class Session {public String token=UUID.randomUUID().toString(),tab="market",search="";public int page;public long sequence,lastRequest,touched;public long lastQuery;}
+    public static class Session {public String token=UUID.randomUUID().toString(),tab="market",search="";public int filter,sort;public int page;public long sequence,lastRequest,touched;public long lastQuery;}
 }

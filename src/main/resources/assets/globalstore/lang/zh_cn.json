@@ -109,5 +109,9 @@
   "globalstore.config.stockOrderImpactBP": "每单位深度订单影响 万分比",
   "globalstore.config.stockOrderImpactBP.tooltip": "逐股计算成交成本，不允许整批按旧价格买入后抬价套现",
   "globalstore.config.businessConsumersEnabled": "有限NPC消费订单",
-  "globalstore.config.businessConsumersEnabled.tooltip": "消费者使用独立有限钱包；关闭后公司不再获得模拟销售收入"
+  "globalstore.config.businessConsumersEnabled.tooltip": "消费者使用独立有限钱包；关闭后公司不再获得模拟销售收入",
+  "globalstore.config.marketBuyTax": "市场买入税率",
+  "globalstore.config.marketBuyTax.tooltip": "普通市场按整单金额计税，单位为百分比",
+  "globalstore.config.marketSellTax": "市场卖出税率",
+  "globalstore.config.marketSellTax.tooltip": "普通市场按整单金额计税，单位为百分比"
 }

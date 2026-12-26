@@ -14,12 +14,14 @@ import net.minecraft.world.item.crafting.*;
 /** Server-only recipe/loot index. Prices are thousandths of CC; never client supplied. */
 public final class Catalog {
  public record Entry(String id,Item item,long base,long max,boolean black,String source) {}
- private record Edge(String result,int count,List<Map<String,Integer>> ingredients) {}
+ private record Edge(String recipe,long heat,String result,int count,List<Map<String,Integer>> ingredients) {}
  public final Map<String,Entry> entries=new TreeMap<>();
  public final List<String> diagnostics=new ArrayList<>();
  private final Map<String,Long> costs=new HashMap<>();
  private final Map<String,String> origins=new HashMap<>();
  private final Set<String> natural=new HashSet<>(), forceMarket=new HashSet<>(), forceBlack=new HashSet<>(), excluded=new HashSet<>();
+ private final Map<String,Edge> chosen=new HashMap<>();
+ private final Map<String,Integer> routes=new HashMap<>();
  private final List<Edge> edges=new ArrayList<>();
  private final Set<String> recipeOutputs=new HashSet<>();
  private final Map<String,Long> fixed=new HashMap<>();
@@ -51,14 +53,15 @@ public final class Catalog {
   for(RecipeHolder<?> holder:server.getRecipeManager().getRecipes()){
    try {
     Recipe<?> recipe=holder.value();ItemStack out=recipe.getResultItem(server.registryAccess());
-    if(out.isEmpty() || recipe.getIngredients().isEmpty())continue;
+    if(out.isEmpty() || recipe.getIngredients().isEmpty()||!ItemStack.isSameItemSameComponents(out,new ItemStack(out.getItem()))){diagnostics.add("动态或组件配方 "+holder.id());continue;}
     List<Map<String,Integer>> ingredients=new ArrayList<>();boolean valid=true;
     for(Ingredient ing:recipe.getIngredients()){
      if(ing.isEmpty())continue;Map<String,Integer> options=new TreeMap<>();
-     for(ItemStack match:ing.getItems())if(!match.isEmpty())options.merge(key(match.getItem()),Math.max(1,match.getCount()),Math::min);
+     for(ItemStack match:ing.getItems())if(!match.isEmpty()&&ing.test(new ItemStack(match.getItem()))&&!excluded.contains(key(match.getItem())))options.merge(key(match.getItem()),Math.max(1,match.getCount()),Math::min);
      if(options.isEmpty()){valid=false;break;}ingredients.add(options);
     }
-    if(valid && !ingredients.isEmpty()){edges.add(new Edge(key(out.getItem()),out.getCount(),ingredients));recipeOutputs.add(key(out.getItem()));}
+    if(valid && !ingredients.isEmpty()){long heat=recipe instanceof AbstractCookingRecipe cooking?Math.max(1,(long)cooking.getCookingTime()*1000/1600):0;
+     routes.merge(key(out.getItem()),1,Integer::sum);edges.add(new Edge(holder.id().toString(),heat,key(out.getItem()),out.getCount(),ingredients));recipeOutputs.add(key(out.getItem()));}
     else diagnostics.add("配方需要适配器 "+holder.id());
    }catch(RuntimeException ex){diagnostics.add("配方无法导出 "+holder.id());}
   }
@@ -70,20 +73,27 @@ public final class Catalog {
   // Monotonic relaxation handles alternative ingredients and reversible compression without recursion/depth guesses.
   for(int stage=0;stage<2;stage++){
  if(stage==1)for(String id:natural){if(!costs.containsKey(id)&&!forceBlack.contains(id)&&!excluded.contains(id)){ResourceLocation loc=ResourceLocation.tryParse(id);if(loc!=null && BuiltInRegistries.ITEM.containsKey(loc)){costs.put(id,rootCost(BuiltInRegistries.ITEM.get(loc),id));origins.put(id,"自然来源基础资源估值");}}}
- for(int pass=0;pass<128;pass++){boolean changed=false;
-   for(Edge e:edges){if(excluded.contains(e.result)||forceBlack.contains(e.result))continue;long sum=0;boolean known=true;
-    for(Map<String,Integer> alternatives:e.ingredients){long best=Long.MAX_VALUE;
-     for(var alt:alternatives.entrySet()){Long n=costs.get(alt.getKey());if(n!=null && n<=Money.MAX/Math.max(1,alt.getValue()))best=Math.min(best,Money.multiply(n,alt.getValue()));}
-     if(best==Long.MAX_VALUE){known=false;break;}try{sum=Money.add(sum,best);}catch(IllegalArgumentException|ArithmeticException ex){known=false;break;}
-    }
-    if(known){long n=Math.max(1,(sum+e.count-1)/e.count);Long old=costs.get(e.result);
-     if(old==null || n<old){costs.put(e.result,n);origins.put(e.result,"配方成本 / 每件产出");changed=true;}
-    }
-   }
-   if(!changed)break; if(pass==127)diagnostics.add("存在复杂配方循环，按已收敛最低成本保守估值");
+  // Only reconsider recipes whose inputs changed, including tag alternatives.
+  Map<String,List<Integer>> uses=new HashMap<>();
+  ArrayDeque<Integer> queue=new ArrayDeque<>();BitSet queued=new BitSet();
+  for(int i=0;i<edges.size();i++){
+   queue.add(i);queued.set(i);
+   for(var slot:edges.get(i).ingredients)for(String id:slot.keySet())uses.computeIfAbsent(id,k->new ArrayList<>()).add(i);
   }
+  long budget=512L*edges.size();
+  while(!queue.isEmpty()&&budget-->0){
+   int index=queue.remove();queued.clear(index);Edge e=edges.get(index);
+   if(excluded.contains(e.result)||forceBlack.contains(e.result)||e.count<=0)continue;
+   long sum=e.heat;
+   for(var slot:e.ingredients){long cost=least(slot);if(cost>Money.MAX-sum){sum=-1;break;}sum+=cost;}
+   if(sum<0)continue;
+   long unit=(sum+e.count-1)/e.count;
+   if(unit<=0||unit>Money.MAX/8192||unit>=costs.getOrDefault(e.result,Long.MAX_VALUE))continue;
+   costs.put(e.result,unit);chosen.put(e.result,e);origins.put(e.result,"配方成本 / 每件产出");
+   for(int next:uses.getOrDefault(e.result,List.of()))if(!queued.get(next)){queued.set(next);queue.add(next);}
   }
-  // Buy floor >= ingredient cost estimate; resale ceiling <= minimum input acquisition cost * 0.6.
+  if(!queue.isEmpty())diagnostics.add("复杂循环触发计算上限，部分估值未收敛");
+  }
   for(Item item:BuiltInRegistries.ITEM){String id=key(item);if(excluded.contains(id))continue;
    boolean black=forceBlack.contains(id)||!costs.containsKey(id);
    long base=black?0:costs.get(id);
@@ -118,5 +128,20 @@ public final class Catalog {
     if(o.has("baseMilliCC"))for(var e:o.getAsJsonObject("baseMilliCC").entrySet())fixed.put(e.getKey(),Math.max(1,Math.min(Money.MAX/8192,Money.checked(e.getValue().getAsLong()))));
    }
   }catch(Exception ex){throw new IllegalStateException("Invalid GlobalStore economy_policy.json",ex);}
+ }
+
+ private long least(Map<String,Integer> slot){long best=Long.MAX_VALUE;
+  for(var option:slot.entrySet()){Long price=costs.get(option.getKey());if(price!=null&&price<=Money.MAX/option.getValue())best=Math.min(best,price*option.getValue());}return best;}
+ public List<String> explain(String id){
+  List<String> lines=new ArrayList<>();lines.add("候选配方 "+routes.getOrDefault(id,0)+" 条 · 估价单位 CC");
+  ArrayDeque<String> todo=new ArrayDeque<>();Set<String> seen=new HashSet<>();todo.add(id);
+  while(!todo.isEmpty()&&lines.size()<24){String key=todo.remove();if(!seen.add(key))continue;
+   Edge e=chosen.get(key);String name=key+"  "+MarketBill.show(costs.get(key));
+   if(e==null){lines.add(name+"  "+origins.get(key));continue;}
+   lines.add(name+"  ← "+e.recipe+"  产出 ×"+e.count+(e.heat>0?"  热耗 "+MarketBill.show(e.heat):""));
+   Map<String,Long> parts=new LinkedHashMap<>();
+   for(var slot:e.ingredients){long best=least(slot);for(var o:slot.entrySet()){Long cost=costs.get(o.getKey());if(cost!=null&&cost<=Money.MAX/o.getValue()&&cost*o.getValue()==best){parts.merge(o.getKey(),(long)o.getValue(),Long::sum);break;}}}
+   for(var part:parts.entrySet()){if(lines.size()>=24)break;lines.add("  + "+part.getKey()+" ×"+part.getValue());todo.add(part.getKey());}
+  }if(!todo.isEmpty())lines.add("明细仅显示前24行");return lines;
  }
 }

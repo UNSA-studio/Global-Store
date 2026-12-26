@@ -30,9 +30,13 @@ public final class AiTraders {
  }
  private static void market(EconomyData d,Bot b,List<Catalog.Entry> list,long now){
   var rng=ThreadLocalRandom.current();Catalog.Entry e=list.get(rng.nextInt(list.size()));if(!b.inventory.isEmpty()&&rng.nextBoolean()){String heldId=new ArrayList<>(b.inventory.keySet()).get(rng.nextInt(b.inventory.size()));Catalog.Entry heldEntry=d.catalog.entries.get(heldId);if(heldEntry!=null&&!heldEntry.black())e=heldEntry;}Market m=d.model.market.get(e.id());if(m==null)return;long held=b.inventory.getOrDefault(e.id(),0L);int n=1+rng.nextInt(ModConfigs.AI_ORDER.get());boolean buy=held==0||rng.nextBoolean();
-  long realized;
-  if(buy){n=(int)Math.min(n,m.stock);if(n<1)return;long cost=Money.cost(m.ask,n);if(cost>b.cash)return;realized=cost;b.cash-=cost;m.stock-=n;b.inventory.put(e.id(),held+n);}else{n=(int)Math.min(n,held);if(n<1)return;long revenue=Money.proceeds(Math.max(1,e.base()*60/100),n);if(revenue<1||b.cash>Money.MAX-revenue||m.stock>Money.MAX-n)return;realized=revenue;b.cash+=revenue;m.stock+=n;if(held==n)b.inventory.remove(e.id());else b.inventory.put(e.id(),held-n);}
-  CompanyOperations.record(d.model,e.id(),realized,n,buy,StockMath.scale(m.ask,10000,Math.max(1,e.base())),StockMath.scale(e.base(),n,1));m.dailyVolume+=n;m.netVolume+=buy?n:-n;int threshold=ModConfigs.BULK.get();if(Math.abs(m.netVolume)>=threshold){m.previous=m.ask;long change=Math.max(1,e.base()/100);m.ask=Math.max(e.base(),Math.min(e.max(),m.ask+(m.netVolume>0?change:-change)));m.netVolume%=threshold;}d.model.aiMarketVolume+=n;record(d,b,n,now);
+  n=(int)Math.min(n,buy?m.stock:held);if(n<1||!buy&&m.stock>Money.MAX-n)return;
+  MarketBill bill=MarketBill.of(buy?m.ask:e.base(),n,buy?ModConfigs.BUY_TAX.get():ModConfigs.SELL_TAX.get(),buy);
+  MarketBill.Wallet wallet;
+  try{wallet=bill.settle(b.cash,b.change);}catch(IllegalArgumentException ex){return;}
+  b.cash=wallet.coins();b.change=wallet.change();long realized=bill.gross()/1000;
+  m.stock+=buy?-n:n;if(!buy&&held==n)b.inventory.remove(e.id());else b.inventory.put(e.id(),held+(buy?n:-n));
+CompanyOperations.record(d.model,e.id(),realized,n,buy,StockMath.scale(m.ask,10000,Math.max(1,e.base())),StockMath.scale(e.base(),n,1));m.dailyVolume+=n;m.netVolume+=buy?n:-n;int threshold=ModConfigs.BULK.get();if(Math.abs(m.netVolume)>=threshold){m.previous=m.ask;long change=Math.max(1,e.base()/100);m.ask=Math.max(e.base(),Math.min(e.max(),m.ask+(m.netVolume>0?change:-change)));m.netVolume%=threshold;}d.model.aiMarketVolume+=n;record(d,b,n,now);
  }
  private static void record(EconomyData d,Bot b,long n,long now){b.trades++;b.lastTrade=now;d.model.aiTrades++;d.model.aiVolume+=n;d.model.revision++;}
 }

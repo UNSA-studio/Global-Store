@@ -60,15 +60,20 @@ public final class EconomyService {
   if(s==null || !s.token.equals(q.token()) || time-s.touched>300_000)return;
   if(q.sequence()<=s.sequence)return; s.sequence=q.sequence(); s.touched=time;
   if(q.action().equals("close")){d.sessions.remove(p.getUUID());return;}
-  if(q.action().equals("query")){if(time-s.lastQuery<100)return;s.lastQuery=time;if(!Arrays.asList(TABS).contains(q.target()))return;s.tab=q.target();s.page=(int)Math.max(0,Math.min(1_000_000,q.value()));s.search=q.extra().strip().toLowerCase(Locale.ROOT);send(p,d,"",true);return;}
+  if(q.action().equals("query")){if(time-s.lastQuery<100)return;s.lastQuery=time;if(!Arrays.asList(TABS).contains(q.target()))return;s.tab=q.target();s.page=(int)Math.max(0,Math.min(1_000_000,q.value()));s.search=q.extra().strip().toLowerCase(Locale.ROOT);
+   if(s.tab.equals("market")&&s.search.matches("[0-6][0-4]:.*")){s.filter=s.search.charAt(0)-48;s.sort=s.search.charAt(1)-48;s.search=s.search.substring(3).strip();}send(p,d,"",true);return;}
   if(time-s.lastRequest<150){send(p,d,"操作太快，请稍候",false);return;}s.lastRequest=time;
   Account a=account(d,p);
   try{
    if(p.isSpectator() || !p.isAlive() || p.containerMenu!=p.inventoryMenu)throw new IllegalArgumentException("请先关闭其他容器并保持正常游戏状态");
    String result=switch(q.action()){
-    case "buy" -> market(p,d,a,q.target(),quantity(q.value()),true,false);
-    case "sell" -> market(p,d,a,q.target(),quantity(q.value()),false,false);
-    case "recycle" -> market(p,d,a,q.target(),quantity(q.value()),false,true);
+    case "favorite" -> {
+     String id=entry(d,q.target()).id();if(a.favorites.remove(id))yield "已取消收藏";
+     if(a.favorites.size()>=256)throw new IllegalArgumentException("最多收藏256件商品");a.favorites.add(id);yield "已收藏";
+    }
+    case "buy" -> market(p,d,a,q.target(),quantity(q.value()),true,false,q.extra());
+    case "sell" -> market(p,d,a,q.target(),quantity(q.value()),false,false,q.extra());
+    case "recycle" -> market(p,d,a,q.target(),quantity(q.value()),false,true,q.extra());
     case "black_buy" -> black(p,d,a,q.target(),quantity(q.value()));
     case "special_buy" -> special(p,d,a,q.target());
     case "mint" -> mint(p,d,a,q.target(),quantity(q.value()));
@@ -88,17 +93,22 @@ public final class EconomyService {
  private static Catalog.Entry entry(EconomyData d,String id){Catalog.Entry e=d.catalog.entries.get(id);if(e==null)throw new IllegalArgumentException("物品不存在或不参与交易");return e;}
  private static void eligible(Account a){if(a.credit<30)throw new IllegalArgumentException("信用分低于30，请先在银行恢复信用");if(a.debt>0)throw new IllegalArgumentException("请先存入硬币结清罚款欠额："+a.debt+" CC");}
  private static void funds(Account a,long n){Money.checked(n);if(n>a.balance)throw new IllegalArgumentException("余额不足，需要 "+n+" CC");}
- private static String market(ServerPlayer p,EconomyData d,Account a,String id,int n,boolean buy,boolean recycle){
+ private static String market(ServerPlayer p,EconomyData d,Account a,String id,int n,boolean buy,boolean recycle,String key){
   if(!ModConfigs.MARKET_ENABLED.get())throw new IllegalArgumentException("市场交易已关闭");eligible(a);Catalog.Entry e=entry(d,id);if(e.black())throw new IllegalArgumentException("该物品属于黑市特殊渠道");Market m=d.model.market.get(id);
-  long unit=buy?m.ask:Math.max(1,e.base()* (recycle?45:60)/100);
-  long total=buy?Money.cost(unit,n):Money.proceeds(unit,n);if(total==0)throw new IllegalArgumentException("本次数量价值不足1 CC，请增加数量；未消耗物品");
+  int bt=ModConfigs.BUY_TAX.get(),st=ModConfigs.SELL_TAX.get();
+  if(!recycle&&!MarketBill.key(buy?m.ask:e.base(),bt,st).equals(key))throw new IllegalArgumentException("报价或税率已变，未成交，请核对新价格");
+  long unit=buy?m.ask:recycle?Math.max(1,e.base()*45/100):e.base();
+  MarketBill bill=MarketBill.of(unit,n,recycle?0:buy?bt:st,buy);
+  var wallet=bill.settle(a.balance,a.change);long total=bill.gross()/1000;
   InventoryTrade plan=new InventoryTrade(p);
-  if(buy){if(n>m.stock)throw new IllegalArgumentException("市场库存不足");funds(a,total);plan.give(new ItemStack(e.item()),n);}else {Money.add(a.balance,total);if(m.stock>Money.MAX-n)throw new IllegalArgumentException("市场库存已满");plan.remove(new ItemStack(e.item()),n);}
+  if(buy){if(n>m.stock)throw new IllegalArgumentException("市场库存不足");plan.give(new ItemStack(e.item()),n);}else {if(m.stock>Money.MAX-n)throw new IllegalArgumentException("市场库存已满");plan.remove(new ItemStack(e.item()),n);}
   checkFlow(d,a,id,n,buy,total);
-  plan.commit();a.balance=buy?a.balance-total:a.balance+total;m.stock+=buy?-n:n;
+  plan.commit();a.balance=wallet.coins();a.change=wallet.change();m.stock+=buy?-n:n;
   recordFlow(a,id,n,buy);m.dailyVolume+=n;CompanyOperations.record(d.model,id,total,n,buy,StockMath.scale(m.ask,10000,Math.max(1,e.base())),StockMath.scale(e.base(),n,1));m.netVolume+=buy?n:-n;
   int threshold=ModConfigs.BULK.get();if(Math.abs(m.netVolume)>=threshold){m.previous=m.ask;long step=Math.max(1,e.base()/100);m.ask=Math.max(e.base(),Math.min(e.max(),m.ask+(m.netVolume>0?step:-step)));m.netVolume%=threshold;}
-  return (buy?"买入":recycle?"回收":"卖出")+"成功："+n+" 件，"+total+" CC";
+  String receipt=(buy?"买入":recycle?"回收":"卖出")+" ×"+n+"  金额 "+MarketBill.show(bill.gross())+"  税 "+MarketBill.show(bill.tax())+(buy?"  实付 ":"  实收 ")+MarketBill.show(bill.net())+" CC";
+  a.receipts.add(0,java.time.Instant.ofEpochMilli(now()).toString().substring(0,16)+" UTC  "+id+"  "+receipt);
+  if(a.receipts.size()>32)a.receipts.remove(32);return receipt;
  }
  private static void checkFlow(EconomyData d,Account a,String id,int n,boolean buy,long value){
   Flow f=a.flow.computeIfAbsent(id,k->new Flow());long time=now();if(f.start==0)f.start=time;long bulk=ModConfigs.BULK.get();
@@ -147,9 +157,9 @@ public final class EconomyService {
  }
  private static String company(ServerPlayer p,EconomyData d,Account a,String symbol,String name,long initial){if(!ModConfigs.STOCK_ENABLED.get())throw new IllegalArgumentException("股票交易已关闭");eligible(a);if(!a.certified)throw new IllegalArgumentException("请先申请合格证明");if(!a.company.isEmpty())throw new IllegalArgumentException("每位玩家最多创建一家公司");symbol=symbol.toUpperCase(Locale.ROOT);if(!symbol.matches("[A-Z][A-Z0-9]{1,7}") || name.isBlank() || name.length()>24 || name.chars().anyMatch(Character::isISOControl))throw new IllegalArgumentException("代码为2～8位英数，名称1～24字");if(d.model.companies.containsKey(symbol))throw new IllegalArgumentException("公司代码已存在");if(initial<1 || initial>1_000_000)throw new IllegalArgumentException("发行价范围1～1000000 CC");long capital=Money.multiply(initial,ModConfigs.COMPANY_SHARES.get());funds(a,capital);Company c=new Company();c.symbol=symbol;c.name=name.strip();c.owner=p.getUUID().toString();c.price=initial;c.previous=initial;c.total=ModConfigs.COMPANY_SHARES.get();c.available=0;c.fairValue=initial;c.scale="player";CompanyOperations.initialize(d.model,c,true);a.balance-=capital;a.company=symbol;a.holdings.put(symbol,(long)ModConfigs.COMPANY_SHARES.get());d.model.companies.put(symbol,c);return "公司已创建，发行"+ModConfigs.COMPANY_SHARES.get()+"股由你持有，实缴资本 "+capital+" CC";}
  private static Row row(Catalog.Entry e,EconomyData d,Account a){Row r=new Row();r.id=e.id();r.item=e.id();r.name=new ItemStack(e.item()).getHoverName().getString();r.kind=e.black()?"black":"market";r.source=e.source();r.min=e.base();r.max=e.max();
-  if(e.black()){r.ask=blackPrice(d,e.id())*1000;r.stock=-1;r.owned=a.blackBought.getOrDefault(e.id(),0);r.remaining=(int)(10-r.owned);}else {Market m=d.model.market.get(e.id());r.ask=m.ask;r.bid=Math.max(1,e.base()*60/100);r.stock=m.stock;r.previous=m.previous;Flow f=a.flow.get(e.id());if(f!=null && f.restrictionUntil>now())r.cooldown=Math.max(0,Money.cooldown(f.strikes)-(now()-f.lastBulk));}return r;}
+  if(e.black()){r.ask=blackPrice(d,e.id())*1000;r.stock=-1;r.owned=a.blackBought.getOrDefault(e.id(),0);r.remaining=(int)(10-r.owned);}else {Market m=d.model.market.get(e.id());r.ask=m.ask;r.bid=e.base();r.volume=m.dailyVolume;r.favorite=a.favorites.contains(e.id());r.stock=m.stock;r.previous=m.previous;Flow f=a.flow.get(e.id());if(f!=null && f.restrictionUntil>now())r.cooldown=Math.max(0,Money.cooldown(f.strikes)-(now()-f.lastBulk));}return r;}
  public static void send(ServerPlayer p,EconomyData d,String message,boolean success){
-  Session s=d.sessions.get(p.getUUID());if(s==null)return;Account a=account(d,p);View v=new View();v.token=s.token;v.tab=s.tab;v.search=s.search;v.sequence=s.sequence;v.balance=a.balance;v.debt=a.debt;v.credit=a.credit;v.pity=a.pity;v.certified=a.certified;v.company=a.company;v.lastNet=a.lastNet;v.revision=d.model.revision;v.message=message+(a.stockCashClaims>0?" 股票零股补偿待到账 "+a.stockCashClaims+" CC（钱包满额）":"");v.success=success;v.stockClaims=a.stockCashClaims;v.issueShares=ModConfigs.COMPANY_SHARES.get();v.admin=p.hasPermissions(2);v.aiEnabled=ModConfigs.AI_ENABLED.get();v.aiCount=ModConfigs.AI_COUNT.get();v.aiTrades=d.model.aiTrades;v.aiStockVolume=d.model.aiStockVolume;v.aiMarketVolume=d.model.aiMarketVolume;v.lotterySpent=a.lotteryDay==Math.floorDiv(now(),86400000L)?a.lotterySpent:0;v.lotteryCap=ModConfigs.LOTTERY_DAILY.get();
+  Session s=d.sessions.get(p.getUUID());if(s==null)return;Account a=account(d,p);View v=new View();v.token=s.token;v.tab=s.tab;v.search=s.search;v.sequence=s.sequence;v.balance=a.balance;v.change=a.change;v.buyTax=ModConfigs.BUY_TAX.get();v.sellTax=ModConfigs.SELL_TAX.get();if(s.tab.equals("market"))v.receipts=a.receipts;v.debt=a.debt;v.credit=a.credit;v.pity=a.pity;v.certified=a.certified;v.company=a.company;v.lastNet=a.lastNet;v.revision=d.model.revision;v.message=message+(a.stockCashClaims>0?" 股票零股补偿待到账 "+a.stockCashClaims+" CC（钱包满额）":"");v.success=success;v.stockClaims=a.stockCashClaims;v.issueShares=ModConfigs.COMPANY_SHARES.get();v.admin=p.hasPermissions(2);v.aiEnabled=ModConfigs.AI_ENABLED.get();v.aiCount=ModConfigs.AI_COUNT.get();v.aiTrades=d.model.aiTrades;v.aiStockVolume=d.model.aiStockVolume;v.aiMarketVolume=d.model.aiMarketVolume;v.lotterySpent=a.lotteryDay==Math.floorDiv(now(),86400000L)?a.lotterySpent:0;v.lotteryCap=ModConfigs.LOTTERY_DAILY.get();
   List<Row> all=new ArrayList<>();
   if(s.tab.equals("market")||s.tab.equals("recycle")||s.tab.equals("black")){
    if(s.tab.equals("black"))for(Special offer:d.model.specials){Catalog.Entry e=d.catalog.entries.get(offer.item);if(e==null)continue;Row r=row(e,d,a);r.id=offer.id;r.kind="special";r.ask=offer.price*1000;r.remaining=offer.remaining;r.stock=offer.remaining;r.source="每日特价 · 全服共享一件 · 固定成交价";all.add(r);}
@@ -159,7 +169,18 @@ public final class EconomyService {
   else if(s.tab.equals("lottery")){for(LotteryRules.Tier t:LotteryRules.tiers()){Row r=new Row();r.id=t.id();r.kind="lottery";r.name=t.name();r.ask=t.cost()*1000;r.max=t.maxNet();r.min=-t.cost();r.pity=t.pity();r.progress=a.tierPity.getOrDefault(t.id(),0);r.lossChance=t.lossChance();r.enabled=ModConfigs.LOTTERY_ENABLED.get();r.source=LotteryRules.WARNING;r.details.add("每注 "+t.cost()+" CC；最大净赚 "+t.maxNet()+"，最大净亏 "+t.cost());for(LotteryRules.Prize prize:t.prizes()){long net=t.cost()*prize.netBasisPoints()/10000;r.details.add(String.format(Locale.ROOT,"%.2f%% → ",prize.chance()/100.0)+(net>0?"净赚 +":net<0?"净亏 ":"持平 ")+net+" CC");}r.details.add(t.pity()==0?"本档无保底；连续亏损不提高中奖概率":"连续"+(t.pity()-1)+"次未净盈利后，第"+t.pity()+"次保证净赚半注；不弥补历史亏损");all.add(r);}}
   else if(s.tab.equals("settings")){for(var c:ModConfigs.SETTINGS.values()){Row r=new Row();r.id=c.id;r.kind="setting";r.name=c.label;r.source=c.description;r.min=c.min;r.max=c.max;r.ask=c.get();r.toggle=c.toggle;r.enabled=c.get()!=0;all.add(r);}}
   if(!s.search.isBlank())all.removeIf(r->!(r.name+" "+r.id+" "+r.item).toLowerCase(Locale.ROOT).contains(s.search));
+  if(s.tab.equals("market")){
+   Map<String,Integer> owned=new HashMap<>();
+   for(int i=0;i<36;i++){
+    ItemStack item=p.getInventory().getItem(i);
+    if(!item.isEmpty()&&ItemStack.isSameItemSameComponents(item,new ItemStack(item.getItem())))owned.merge(Catalog.key(item.getItem()),item.getCount(),Integer::sum);
+   }
+   for(Row row:all)row.owned=owned.getOrDefault(row.id,0);
+   all.removeIf(row->switch(s.filter){case 1->!row.favorite;case 2->row.owned==0;case 3->row.stock==0;case 4->!row.id.startsWith("minecraft:");case 5->row.id.startsWith("minecraft:");case 6->!(d.catalog.entries.get(row.id).item() instanceof net.minecraft.world.item.BlockItem);default->false;});
+   if(s.sort!=0)all.sort(java.util.Comparator.comparingLong(row->switch(s.sort){case 1->row.ask;case 2->-row.ask;case 3->-row.volume;default->-row.stock;}));
+  }
   v.total=all.size();v.pages=Math.max(1,(v.total+PAGE_SIZE-1)/PAGE_SIZE);s.page=Math.min(s.page,v.pages-1);v.page=s.page;int from=s.page*PAGE_SIZE;v.rows=new ArrayList<>(all.subList(from,Math.min(from+PAGE_SIZE,all.size())));
+  if(s.tab.equals("market"))for(Row row:v.rows){row.stack=new ItemStack(d.catalog.entries.get(row.id).item()).getMaxStackSize();row.details.addAll(d.catalog.explain(row.id));}
   PacketDistributor.sendToPlayer(p,new GuiResultPacket(EconomyData.JSON.toJson(v)));
  }
 }

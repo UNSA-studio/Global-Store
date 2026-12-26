@@ -67,6 +67,8 @@ public final class ModConfigs {
  public static final ModConfigSpec.IntValue STOCK_DEPTH=number("stockOrderDepth");
  public static final ModConfigSpec.IntValue STOCK_IMPACT=number("stockOrderImpactBP");
  public static final ModConfigSpec.BooleanValue BUSINESS_CONSUMERS=toggle("businessConsumersEnabled");
+ public static final ModConfigSpec.IntValue BUY_TAX=number("marketBuyTax");
+ public static final ModConfigSpec.IntValue SELL_TAX=number("marketSellTax");
  public static final ModConfigSpec SPEC=B.build();
  public static void register(){ModList.get().getModContainerById(GlobalStore.MODID).ifPresent(c->c.registerConfig(ModConfig.Type.COMMON,SPEC));}
 }

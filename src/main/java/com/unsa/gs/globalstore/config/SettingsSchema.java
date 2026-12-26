@@ -60,6 +60,8 @@ public final class SettingsSchema {
   number("stockLegacyMediumTarget","中型公司合股目标报价 CC","只在首次迁移时生效，不反复合股",100000,100,10000000);
   number("stockOrderDepth","股票基础订单深度","同样订单下大型股票深度高，小型股票更容易受订单影响",250,1,100000);
   number("stockOrderImpactBP","每单位深度订单影响 万分比","逐股计算成交成本，不允许整批按旧价格买入后抬价套现",100,1,10000);
+  number("marketBuyTax","市场买入税率 %","普通市场按整单金额计税，单位为百分比",5,0,99);
+  number("marketSellTax","市场卖出税率 %","普通市场按整单金额计税，单位为百分比",30,0,99);
   toggle("businessConsumersEnabled","有限NPC消费订单","消费者使用独立有限钱包；关闭后公司不再获得模拟销售收入",true);
  }
  public static final Map<String,Spec> ALL=Collections.unmodifiableMap(VALUES);
