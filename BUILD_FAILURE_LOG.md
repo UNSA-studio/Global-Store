@@ -1,3 +1,7 @@
+> 历史失败日志。最新源码 `0af66339c5236ddfd6fe704e940537f17c0caf29` 已在运行 51954121083 构建成功。请先查看 BUILD_STATUS.md，不要将下列旧错误当成当前错误。
+
+<!-- historical-build-failure -->
+
 # Build failure log
 
 <!-- globalstore-ci-run: 51953588441 attempt: 1 -->
