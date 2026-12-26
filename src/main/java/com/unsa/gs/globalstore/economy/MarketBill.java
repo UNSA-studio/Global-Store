@@ -15,6 +15,7 @@ public record MarketBill(long gross,long tax,long net,boolean buy){
   if(next==Money.MAX&&rem!=0)throw new IllegalArgumentException("钱包已满");
   return new Wallet(Money.checked(next),rem);
  }
+ public static long recycle(long base){return Math.max(1,base*45/100);}
  public static String show(long milli){return milli>0&&milli<100?"<0.1":BigDecimal.valueOf(milli,3).setScale(1,RoundingMode.HALF_UP).toPlainString();}
  public static String balance(long coins,int change){return show(coins*1000+change);}
  public static String key(long price,int buy,int sell){return price+":"+buy+":"+sell;}

@@ -57,7 +57,7 @@ public final class MarketScreen extends Screen {
  private void query(){if(!token.isEmpty())send("query",IDS[tab],page,tab==0?filter+""+sort+":"+searchValue:searchValue,false);}
  public void receive(String json){
   try{View v=new Gson().fromJson(json,View.class);if(v==null||v.rows==null||v.token==null)return;boolean first=token.isEmpty();token=v.token;sequence=Math.max(sequence,v.sequence);
-   if(!v.tab.equals(IDS[tab])){if(!v.message.isEmpty()){feedback(v.message,v.success);pending=false;}if(first)query();return;}view=v;page=v.page;if(tab==0&&!v.rows.isEmpty()&&selected()==null)selected=v.rows.get(0).id;if(!selected.isEmpty() && selected()==null)selected="";
+   if(!v.tab.equals(IDS[tab])){if(!v.message.isEmpty()){feedback(v.message,v.success);pending=false;}if(first)query();return;}view=v;page=v.page;if(tab==0&&!v.rows.isEmpty()&&first)selected=v.rows.get(0).id;if(!selected.isEmpty() && selected()==null)selected="";
    if(!v.message.isEmpty()){feedback(v.message,v.success);pending=false;if(pendingAction.equals("lottery")){showResult=v.success;if(!v.success)lotteryUntil=0;}pendingAction="";if(modal&&v.success){modal=false;build();}}
    else if(first){status="选商品，核对税后金额再下单";}
   }catch(RuntimeException ex){feedback("无法解析服务端数据，请确认客户端与服务端版本一致",false);pending=false;}
@@ -72,7 +72,7 @@ public final class MarketScreen extends Screen {
   if(tab==0){drawDesk(g,mx,my,pt);return;}
   g.fill(0,0,width,height,0xA010141C);g.fill(left+2,top+3,left+W+2,top+H+3,0x66000000);g.fill(left,top,left+W,top+H,BG);g.fill(left,top,left+3,top+H,ACCENT);
   label(g,"GLOBAL STORE",12,10,TEXT);label(g,tab==6&&view!=null?(view.aiEnabled?"AI "+view.aiCount+"名 · "+view.aiTrades+"笔成交":"AI 已关闭"):"全球交易终端",12,23,MUTED);
-  String bal=view==null?"连接中":String.format(Locale.ROOT,"%,d CC",view.balance);g.drawString(font,bal,left+W-12-font.width(bal),top+12,GOLD,false);
+  String bal=view==null?"连接中":MarketBill.balance(view.balance,view.change)+" CC";g.drawString(font,bal,left+W-12-font.width(bal),top+12,GOLD,false);
   if(view!=null)g.drawString(font,"信用 "+view.credit+"  |  "+(view.certified?"已认证":"未认证"),left+W-12-font.width("信用 "+view.credit+"  |  "+(view.certified?"已认证":"未认证")),top+25,MUTED,false);
   g.fill(left+61,top+38,left+238,top+248,PANEL);g.fill(left+241,top+38,left+371,top+248,PANEL);
   for(int i=0;i<7;i++)if(i==tab)g.fill(left+6,top+41+i*26,left+8,top+63+i*26,ACCENT);
@@ -98,7 +98,7 @@ public final class MarketScreen extends Screen {
   if(tab==6){label(g,"服务端经济设置",249,49,TEXT);label(g,view!=null&&view.admin?"管理员 · 修改即保存":"只读 · 需要管理员",249,63,MUTED);if(r!=null){wrapped(g,clip(r.name,100),249,79,112,GOLD);wrapped(g,"范围："+r.min+"～"+r.max,249,103,112,MUTED);}return;}
 if(r==null){wrapped(g,"选择左侧条目",249,52,112,TEXT);wrapped(g,tab==3?"选面值 → 填枚数 → 铸币\n存入仅潜行右键硬币，不另设存款按钮。":"查看价格、来源和数量，再确认操作。",249,76,112,MUTED);return;}
   label(g,clip(r.name,112),249,49,TEXT);label(g,clip(r.id,112),249,62,MUTED);
-  label(g,(tab==3?"面值 ":"买入 ")+price(r.ask),249,78,GOLD);if(r.bid>0)label(g,"卖出 "+price(tab==2?r.bid*3/4:r.bid),249,92,ACCENT);
+  label(g,(tab==3?"面值 ":tab==2?"回收 ":"买入 ")+price(r.ask),249,78,GOLD);if(r.bid>0)label(g,"卖出 "+price(r.bid),249,92,ACCENT);
   String line=switch(r.kind){case "black"->"限购剩余 "+r.remaining+" / 10";case "coin"->"面值固定 · 不收手续费";case "special"->"全服剩余 "+r.remaining;case "stock"->"持仓 "+r.owned+" / 可购 "+r.stock;default->"库存 "+r.stock;};label(g,clip(line,112),249,108,MUTED);
   label(g,"数量 / 枚数 / 股数",249,128,MUTED);
   if(tab==0 || tab==1 || tab==2)wrapped(g,clip(r.source,95),249,199,112,MUTED);
@@ -127,7 +127,7 @@ if(r==null){wrapped(g,"选择左侧条目",249,52,112,TEXT);wrapped(g,tab==3?"�
  private static final int INK=0xFF30281E,PAPER=0xFFEAE0C8,COPPER=0xFF85441F,PINE=0xFF22463E;
  private static final String[] FILTERS={"全部","收藏","背包","有货","原版","模组","方块"},SORTS={"默认","低价","高价","热销","库存"};
  private int filter,sort,sheet,offset;private boolean buying=true;
- private Button order,fav;
+ private Button order,fav;private String previewKey="";
  private Button key(String text,int x,int y,int w,int bg,Runnable click){
   Button button=new Button(left+x,top+y,w,16,Component.literal(text),b->click.run(),supplier->supplier.get()){
    @Override public void renderWidget(GuiGraphics g,int mx,int my,float pt){
@@ -151,7 +151,7 @@ if(r==null){wrapped(g,"选择左侧条目",249,52,112,TEXT);wrapped(g,tab==3?"�
   quantity=input("件数",181,94,47,count,4);quantity.setFilter(t->t.matches("[0-9]{0,4}"));
   key("1",231,94,17,PINE,()->quantity.setValue("1"));key("一组",250,94,30,PINE,()->{if(selected()!=null)quantity.setValue(""+selected().stack);});
   key("最多",282,94,31,PINE,()->{Row row=selected();if(row==null)return;int n=(int)Math.min(4096,buying?row.stock:row.owned);if(buying){int lo=0;while(lo<n){int mid=(lo+n+1)/2;try{bill(row,mid).settle(view.balance,view.change);lo=mid;}catch(IllegalArgumentException ex){n=mid-1;}}}quantity.setValue(""+n);});
-  order=key(buying?"确认买入":"确认卖出",181,168,132,COPPER,()->{Row row=selected();if(row!=null&&valid(row))send(buying?"buy":"sell",row.id,amount(),MarketBill.key(buying?row.ask:row.bid,view.buyTax,view.sellTax),true);});
+  order=key(buying?"确认买入":"确认卖出",181,168,132,COPPER,()->{Row row=selected();if(row!=null&&valid(row)&&previewKey.equals(row.id+":"+amount()+":"+MarketBill.key(buying?row.ask:row.bid,view.buyTax,view.sellTax)))send(buying?"buy":"sell",row.id,amount(),MarketBill.key(buying?row.ask:row.bid,view.buyTax,view.sellTax),true);});
   fav=key("收藏",181,188,64,PINE,()->{if(selected()!=null)send("favorite",selected,0,"",true);});key("估价明细",248,188,65,PINE,()->{if(selected()!=null)openSheet(1);});
  }
  private int amount(){try{return Integer.parseInt(quantity.getValue());}catch(NumberFormatException e){return 0;}}
@@ -176,10 +176,10 @@ if(r==null){wrapped(g,"选择左侧条目",249,52,112,TEXT);wrapped(g,tab==3?"�
     }
     if(view.rows.isEmpty())label(g,"无匹配商品，试试切换分类",8,78,INK);label(g,(page+1)+" / "+view.pages,64,210,INK);
    }else label(g,"正在读取商品…",10,73,INK);
-   order.active=row!=null&&valid(row);fav.active=row!=null&&!pending;
-   if(row!=null){fav.setMessage(Component.literal(row.favorite?"取消收藏":"收藏"));label(g,clip(row.name,130),182,68,INK);label(g,clip("库存 "+row.stock+"   可卖 "+row.owned,130),182,81,INK);
+   previewKey=row==null?"":row.id+":"+amount()+":"+MarketBill.key(buying?row.ask:row.bid,view.buyTax,view.sellTax);order.active=row!=null&&valid(row);fav.active=row!=null&&!pending;
+   if(row==null)label(g,"请点选左侧商品",182,73,INK);if(row!=null){fav.setMessage(Component.literal(row.favorite?"取消收藏":"收藏"));label(g,clip(row.name,130),182,68,INK);label(g,clip("库存 "+row.stock+"   可卖 "+row.owned,130),182,81,INK);
     if(amount()>0&&amount()<=4096){MarketBill b=bill(row,amount());label(g,"小计",182,116,INK);right(g,MarketBill.show(b.gross()),312,116,INK);label(g,"税 "+(buying?view.buyTax:view.sellTax)+"%",182,129,INK);right(g,MarketBill.show(b.tax()),312,129,INK);label(g,buying?"实付":"实收",182,149,COPPER);right(g,MarketBill.show(b.net())+" CC",312,149,COPPER);}
-    label(g,clip(!order.active&&!pending?"检查数量、余额和库存":"今日成交 "+row.volume+" 件",130),182,210,PINE);
+    label(g,clip(row.cooldown>0?"大额间隔 "+(row.cooldown+59999)/60000+" 分钟":!order.active&&!pending?"检查数量、余额和库存":"今日成交 "+row.volume+" 件",130),182,210,PINE);
    }
    label(g,clip(status,305),6,224,good?PINE:0xFFA72C19);
   }

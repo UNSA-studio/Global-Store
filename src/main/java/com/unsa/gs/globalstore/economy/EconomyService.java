@@ -97,7 +97,7 @@ public final class EconomyService {
   if(!ModConfigs.MARKET_ENABLED.get())throw new IllegalArgumentException("市场交易已关闭");eligible(a);Catalog.Entry e=entry(d,id);if(e.black())throw new IllegalArgumentException("该物品属于黑市特殊渠道");Market m=d.model.market.get(id);
   int bt=ModConfigs.BUY_TAX.get(),st=ModConfigs.SELL_TAX.get();
   if(!recycle&&!MarketBill.key(buy?m.ask:e.base(),bt,st).equals(key))throw new IllegalArgumentException("报价或税率已变，未成交，请核对新价格");
-  long unit=buy?m.ask:recycle?Math.max(1,e.base()*45/100):e.base();
+  long unit=buy?m.ask:recycle?MarketBill.recycle(e.base()):e.base();
   MarketBill bill=MarketBill.of(unit,n,recycle?0:buy?bt:st,buy);
   var wallet=bill.settle(a.balance,a.change);long total=bill.gross()/1000;
   InventoryTrade plan=new InventoryTrade(p);
@@ -180,6 +180,7 @@ public final class EconomyService {
    if(s.sort!=0)all.sort(java.util.Comparator.comparingLong(row->switch(s.sort){case 1->row.ask;case 2->-row.ask;case 3->-row.volume;default->-row.stock;}));
   }
   v.total=all.size();v.pages=Math.max(1,(v.total+PAGE_SIZE-1)/PAGE_SIZE);s.page=Math.min(s.page,v.pages-1);v.page=s.page;int from=s.page*PAGE_SIZE;v.rows=new ArrayList<>(all.subList(from,Math.min(from+PAGE_SIZE,all.size())));
+  if(s.tab.equals("recycle"))for(Row row:v.rows){row.ask=MarketBill.recycle(row.bid);row.bid=0;}
   if(s.tab.equals("market"))for(Row row:v.rows){row.stack=new ItemStack(d.catalog.entries.get(row.id).item()).getMaxStackSize();row.details.addAll(d.catalog.explain(row.id));}
   PacketDistributor.sendToPlayer(p,new GuiResultPacket(EconomyData.JSON.toJson(v)));
  }
