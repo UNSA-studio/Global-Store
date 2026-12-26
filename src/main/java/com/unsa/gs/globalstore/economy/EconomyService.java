@@ -96,7 +96,7 @@ public final class EconomyService {
   if(buy){if(n>m.stock)throw new IllegalArgumentException("市场库存不足");funds(a,total);plan.give(new ItemStack(e.item()),n);}else {Money.add(a.balance,total);if(m.stock>Money.MAX-n)throw new IllegalArgumentException("市场库存已满");plan.remove(new ItemStack(e.item()),n);}
   checkFlow(d,a,id,n,buy,total);
   plan.commit();a.balance=buy?a.balance-total:a.balance+total;m.stock+=buy?-n:n;
-  recordFlow(a,id,n,buy);m.dailyVolume+=n;CompanyOperations.record(d.model,id,total,n,buy,StockMath.scale(m.ask,10000,Math.max(1,e.base())));m.netVolume+=buy?n:-n;
+  recordFlow(a,id,n,buy);m.dailyVolume+=n;CompanyOperations.record(d.model,id,total,n,buy,StockMath.scale(m.ask,10000,Math.max(1,e.base())),StockMath.scale(e.base(),n,1));m.netVolume+=buy?n:-n;
   int threshold=ModConfigs.BULK.get();if(Math.abs(m.netVolume)>=threshold){m.previous=m.ask;long step=Math.max(1,e.base()/100);m.ask=Math.max(e.base(),Math.min(e.max(),m.ask+(m.netVolume>0?step:-step)));m.netVolume%=threshold;}
   return (buy?"买入":recycle?"回收":"卖出")+"成功："+n+" 件，"+total+" CC";
  }
