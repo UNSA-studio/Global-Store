@@ -4,7 +4,7 @@ on:
     branches: [ main ]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -14,20 +14,25 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and regression tests
+        id: build
         shell: bash
         run: |
           set +e
-          bash ./gradlew build --console=plain > ci-build.log 2>&1
-          result=$?
-          cat ci-build.log
+          bash ./gradlew build --stacktrace --no-daemon --console=plain 2>&1 | tee ci-build.log
+          result=${PIPESTATUS[0]}
           python3 .github/scripts/build_diagnostics.py
-          exit $result
+          exit "$result"
+      - name: Archive failed build log to repository
+        if: ${{ failure() && steps.build.outcome == 'failure' && github.ref == 'refs/heads/main' }}
+        run: python3 .github/scripts/archive_build_log.py
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
