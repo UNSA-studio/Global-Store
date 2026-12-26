@@ -48,3 +48,20 @@ jobs:
           name: GlobalStore
           path: build/libs/*.jar
           if-no-files-found: error
+      - name: Publish downloadable jar to dist
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar=$(find build/libs -maxdepth 1 -name 'GlobalStore-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' -print -quit)
+          test -n "$jar"
+          mkdir -p dist
+          cp "$jar" dist/GlobalStore-1.0.0.jar
+          git add -- dist/GlobalStore-1.0.0.jar
+          if git diff --cached --quiet; then echo 'Published jar is unchanged'; exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'ci: publish tested GlobalStore jar [skip ci]'
+          for attempt in 1 2 3; do
+            if git pull --rebase origin main && git push origin HEAD:main; then exit 0; fi
+            sleep "$attempt"
+          done
+          exit 1
