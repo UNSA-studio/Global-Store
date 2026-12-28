@@ -1,12 +1,8 @@
-> 历史失败日志。最新源码 `a60fe48f7638a1f90cd65dca41bccbca0fd0e06d` 已在运行 51964205043 构建成功。请先查看 BUILD_STATUS.md，不要将下列旧错误当成当前错误。
-
-<!-- historical-build-failure -->
-
 # Build failure log
 
-<!-- globalstore-ci-run: 51953588441 attempt: 1 -->
-- Source commit: `a7664220baaeef06205c4789b32a5bc3ce358dcb`
-- Run: https://github.com/UNSA-studio/Global-Store/actions/runs/51953588441
+<!-- globalstore-ci-run: 52227121384 attempt: 1 -->
+- Source commit: `cecc21fdb1de6d85eeda0b5ba509eb63d32b3fb4`
+- Run: https://github.com/UNSA-studio/Global-Store/actions/runs/52227121384
 - Attempt: 1
 - Status: **failed** (this file is not evidence of a successful build).
 - Scope: the source commit above; newer commits may have fixed this failure.
@@ -21,17 +17,24 @@ To honour the JVM settings for this build a single-use Daemon process will be fo
 Daemon will be stopped at the end of the build 
 
 > Task :createMinecraftArtifacts
+Performing periodic cache maintenance on /home/runner/.gradle/caches/neoformruntime
+Cleaning intermediate results cache in /home/runner/.gradle/caches/neoformruntime/intermediate_results
+ Maximum age: 744h
+ Maximum cache size: 1 GiB
+ [0;2;3m37 files found[0m
+ [0;2;3m210 MiB overall size[0m
+ [0;2;3m0 expired keys found[0m
 Loaded 111 artifacts from /home/runner/work/Global-Store/Global-Store/build/tmp/createMinecraftArtifacts/nfrt_artifact_manifest.properties
 [1m*** Started working on [4mdownloadJson[0m[0m
- [1m[92m✓[0m Completed [4mdownloadJson[0m in 0.02s
-[1m*** Started working on [4mdownloadClientMappings[0m[0m
-[1m*** Started working on [4mdownloadClient[0m[0m
+ [1m[92m✓[0m Completed [4mdownloadJson[0m in 0.01s
 [1m*** Started working on [4mdownloadServer[0m[0m
+[1m*** Started working on [4mdownloadClient[0m[0m
+[1m*** Started working on [4mdownloadClientMappings[0m[0m
 [1m*** Started working on [4mlistLibraries[0m[0m
  [1m[92m♻[0m Used cache of [4mlistLibraries[0m in 0.00s
- [1m[92m✓[0m Completed [4mdownloadClientMappings[0m in 0.04s
- [1m[92m✓[0m Completed [4mdownloadServer[0m in 0.03s
- [1m[92m✓[0m Completed [4mdownloadClient[0m in 0.04s
+ [1m[92m✓[0m Completed [4mdownloadClientMappings[0m in 0.03s
+ [1m[92m✓[0m Completed [4mdownloadClient[0m in 0.03s
+ [1m[92m✓[0m Completed [4mdownloadServer[0m in 0.04s
 [1m*** Started working on [4mmergeMappings[0m[0m
  [1m[92m♻[0m Used cache of [4mmergeMappings[0m in 0.00s
 [1m*** Started working on [4mstripClient[0m[0m
@@ -62,7 +65,7 @@ Loaded 111 artifacts from /home/runner/work/Global-Store/Global-Store/build/tmp/
  [1m[92m♻[0m Used cache of [4mcompiledWithNeoForge[0m in 0.00s
 [1m*** Started working on [4msourcesAndCompiledWithNeoForge[0m[0m
  [1m[92m♻[0m Used cache of [4msourcesAndCompiledWithNeoForge[0m in 0.00s
-Total runtime: 1.15s
+Total runtime: 1.05s
 
 
 > Task :compileJava
@@ -80,40 +83,38 @@ Note: Recompile with -Xlint:deprecation for details.
 
 > Task :test FAILED
 
-StockMigrationTest > preparedMigrationLeavesTheLiveLedgerUnchanged() FAILED
-    java.lang.NoClassDefFoundError: com/google/gson/Gson
-        at com.unsa.gs.globalstore.economy.StockMigration.prepare(StockMigration.java:6)
-        at com.unsa.gs.globalstore.economy.StockMigrationTest.preparedMigrationLeavesTheLiveLedgerUnchanged(StockMigrationTest.java:10)
-
-        Caused by:
-        java.lang.ClassNotFoundException: com.google.gson.Gson
-            at java.base/jdk.internal.loader.BuiltinClassLoader.loadClass(BuiltinClassLoader.java:641)
-            at java.base/jdk.internal.loader.ClassLoaders$AppClassLoader.loadClass(ClassLoaders.java:188)
-            at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:526)
-            ... 2 more
-
-StockMigrationTest > invalidHoldingsCannotCorruptLiveData() FAILED
-    org.opentest4j.AssertionFailedError: Unexpected exception type thrown, expected: <java.lang.IllegalArgumentException> but was: <java.lang.NoClassDefFoundError>
+StockRulesTest > noFabricatedPastCandlesAndHistoryIsBounded() FAILED
+    org.opentest4j.AssertionFailedError: expected: <3> but was: <0>
         at app//org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
-        at app//org.junit.jupiter.api.AssertThrows.assertThrows(AssertThrows.java:67)
-        at app//org.junit.jupiter.api.AssertThrows.assertThrows(AssertThrows.java:35)
-        at app//org.junit.jupiter.api.Assertions.assertThrows(Assertions.java:3128)
-        at app//com.unsa.gs.globalstore.economy.StockMigrationTest.invalidHoldingsCannotCorruptLiveData(StockMigrationTest.java:11)
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+        at app//org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:150)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:145)
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:531)
+        at app//com.unsa.gs.globalstore.economy.StockRulesTest.noFabricatedPastCandlesAndHistoryIsBounded(StockRulesTest.java:7)
 
-        Caused by:
-        java.lang.NoClassDefFoundError: com/google/gson/Gson
-            at com.unsa.gs.globalstore.economy.StockMigration.prepare(StockMigration.java:6)
-            at com.unsa.gs.globalstore.economy.StockMigrationTest.lambda$invalidHoldingsCannotCorruptLiveData$0(StockMigrationTest.java:11)
-            at org.junit.jupiter.api.AssertThrows.assertThrows(AssertThrows.java:53)
-            ... 3 more
+StockRulesTest > candlesRecordActualOhlcv() FAILED
+    org.opentest4j.AssertionFailedError: expected: <2> but was: <1>
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+        at app//org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:150)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:145)
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:531)
+        at app//com.unsa.gs.globalstore.economy.StockRulesTest.candlesRecordActualOhlcv(StockRulesTest.java:6)
 
-            Caused by:
-            java.lang.ClassNotFoundException: com.google.gson.Gson
-                at com.unsa.gs.globalstore.economy.StockMigration.prepare(StockMigration.java:6)
-                ... 5 more
+StockRulesTest > candlePeriodChangesClearIncompatibleBars() FAILED
+    org.opentest4j.AssertionFailedError: expected: <1> but was: <0>
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+        at app//org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+        at app//org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:150)
+        at app//org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:145)
+        at app//org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:531)
+        at app//com.unsa.gs.globalstore.economy.StockRulesTest.candlePeriodChangesClearIncompatibleBars(StockRulesTest.java:8)
 
-43 tests completed, 2 failed
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1798291276045.json
+59 tests completed, 3 failed
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/build-1798433477644.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/Global-Store/Global-Store/build/reports/problems/problems-report.html
 
@@ -258,6 +259,6 @@ Caused by: org.gradle.api.internal.exceptions.MarkedVerificationException: There
 	... 30 more
 
 
-BUILD FAILED in 16s
+BUILD FAILED in 19s
 6 actionable tasks: 6 executed
 ```

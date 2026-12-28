@@ -1,15 +1,13 @@
-<!-- globalstore-build-run: 51964205043 attempt: 1 -->
+<!-- globalstore-build-run: 52227121384 attempt: 1 -->
 # Latest build status / 最新构建状态
 
-**Result / 结果：SUCCESS**
+**Result / 结果：FAILURE**
 
-- Source commit / 实际构建源码：`a60fe48f7638a1f90cd65dca41bccbca0fd0e06d`
-- Run / 运行：51964205043，attempt 1
-- Run URL: https://github.com/UNSA-studio/Global-Store/actions/runs/51964205043
+- Source commit / 实际构建源码：`cecc21fdb1de6d85eeda0b5ba509eb63d32b3fb4`
+- Run / 运行：52227121384，attempt 1
+- Run URL: https://github.com/UNSA-studio/Global-Store/actions/runs/52227121384
 - This describes the source commit above, not every later commit on main.
-- Java tests: 59; failures: 0; errors: 0; skipped: 0
-- Published jar SHA256: `11b998cbd76ca30b80805bfc741c5eb9f347efa0454d1311510aeaae85f1796e`
-- Artifact: `dist/GlobalStore-1.0.0.jar`; matching provenance: `dist/BUILD_INFO.json`.
+- Java tests: 59; failures: 3; errors: 0; skipped: 0
 
-BUILD_FAILURE_LOG.md is historical evidence from an older failed run; it does not mean this build failed.
-旧失败日志予以保留，不代表以上构建失败。是否成功请按源码提交与运行编号核对。
+See BUILD_FAILURE_LOG.md for this failed run. No jar from this run was published.
+本次失败没有发布新的 jar；dist 中可能仍是上一次成功构建，请检查来源信息。
