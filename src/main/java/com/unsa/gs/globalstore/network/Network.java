@@ -9,7 +9,7 @@ public final class Network {
  public static Consumer<QuotePackets.Reply> quoteReceiver=reply->{};
  public static Consumer<String> clientReceiver=json->{};
  public static void register(RegisterPayloadHandlersEvent event){
-  var registrar=event.registrar("4");
+  var registrar=event.registrar("5");
   var quotes=registrar.optional();
   quotes.playToServer(QuotePackets.Request.TYPE,QuotePackets.Request.CODEC,(packet,ctx)->
       ctx.enqueueWork(()->{if(ctx.player() instanceof ServerPlayer p)EconomyService.quote(p,packet);}));

@@ -26,10 +26,9 @@ public final class StockEngine {
  public static long sellPrice(long price,int spread){if(price<1||spread<0||spread>5000)throw new IllegalArgumentException();return Math.max(1,price*(10000L-spread)/10000);}
  public static void observe(Company c,long volume,long time){observe(c,volume,time,ModConfigs.CANDLE_SECONDS.get(),ModConfigs.CANDLE_HISTORY.get());}
  public static void observe(Company c,long volume,long time,int period,int limit){
-  if(period<1||limit<1||volume<0)throw new IllegalArgumentException();if(c.candlePeriod!=0&&c.candlePeriod!=period)c.candles.clear();c.candlePeriod=period;
-  long bucket=Math.floorDiv(time,period*1000L)*period*1000L;Candle bar=c.candles.isEmpty()?null:c.candles.get(c.candles.size()-1);
-  if(bar==null||bar.time!=bucket){bar=new Candle();bar.time=bucket;bar.open=bar.high=bar.low=bar.close=c.price;c.candles.add(bar);}
-  bar.high=Math.max(bar.high,c.price);bar.low=Math.min(bar.low,c.price);bar.close=c.price;bar.volume+=volume;while(c.candles.size()>limit)c.candles.remove(0);
+  if(volume<0)throw new IllegalArgumentException();
+  if(volume==0){TradeCandles.prepare(c,period,limit);return;}
+  TradeCandles.record(c,c.price,c.price,c.price,c.price,volume,time,period,limit);
  }
  public static StockPricing.Rules rules(Company c){int depth=ModConfigs.STOCK_DEPTH.get();if(c.scale.equals("small")||c.scale.equals("player"))depth=Math.max(1,depth/5);else if(c.scale.equals("medium"))depth=Math.max(1,depth/2);return new StockPricing.Rules(depth,ModConfigs.STOCK_IMPACT.get(),ModConfigs.STOCK_SPREAD.get());}
  public static CompanyOperations.Rules businessRules(){return new CompanyOperations.Rules(ModConfigs.BUSINESS_INTERVAL.get(),ModConfigs.BUSINESS_REVENUE.get(),ModConfigs.BUSINESS_MATERIAL.get(),ModConfigs.BUSINESS_WAGES.get(),ModConfigs.BUSINESS_INTEREST.get(),ModConfigs.BUSINESS_PE.get(),ModConfigs.BUSINESS_CONSUMERS.get());}
@@ -41,7 +40,9 @@ public final class StockEngine {
   for(Company c:d.model.companies.values()){c.previous=c.price;int speed=c.scale.equals("large")?ModConfigs.LARGE_VOL.get():c.scale.equals("medium")?(ModConfigs.LARGE_VOL.get()+ModConfigs.SMALL_VOL.get())/2:ModConfigs.SMALL_VOL.get();long next=StockPricing.approach(c.quoteAnchor,c.fairValue,speed);if(next!=c.quoteAnchor){c.quoteAnchor=next;c.quoteVersion++;}c.price=StockPricing.mark(c.quoteAnchor,c.orderPosition,rules(c));c.netOrders=0;sample(c,now);}
   d.model.revision++;d.setDirty();
  }
- public static void sample(Company c,long time){long mark=c.price;try{if(!c.candles.isEmpty())c.price=c.candles.get(c.candles.size()-1).close;observe(c,0,time);}finally{c.price=mark;}}
+ public static void sample(Company c,long time){TradeCandles.prepare(c,ModConfigs.CANDLE_SECONDS.get(),ModConfigs.CANDLE_HISTORY.get());}
  public static void executed(Company c,StockPricing.Quote q){executed(c,q,System.currentTimeMillis(),ModConfigs.CANDLE_SECONDS.get(),ModConfigs.CANDLE_HISTORY.get());}
- public static void executed(Company c,StockPricing.Quote q,long time,int period,int limit){long mark=c.price;try{c.price=q.firstFill();observe(c,0,time,period,limit);Candle b=c.candles.get(c.candles.size()-1);if(b.volume==0){b.open=q.firstFill();b.high=q.high();b.low=q.low();}b.high=Math.max(b.high,q.high());b.low=Math.min(b.low,q.low());b.close=q.lastFill();b.volume+=q.quantity();}finally{c.price=mark;}}
+ public static void executed(Company c,StockPricing.Quote q,long time,int period,int limit){
+  TradeCandles.record(c,q.firstFill(),q.high(),q.low(),q.lastFill(),q.quantity(),time,period,limit);
+ }
 }

@@ -49,7 +49,7 @@ public final class MarketTooltip {
             Network.quoteReceiver = reply -> CACHE.accept(reply.serial(), reply.quote(), Util.getMillis());
         }
         if (!current.hasChannel(QuotePackets.Request.TYPE) || !current.hasChannel(QuotePackets.Reply.TYPE)) return;
-        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        String id = com.unsa.gs.globalstore.economy.StackIdentity.key(stack, mc.level.registryAccess());
         if (id.length() > 256) return;
         long now = Util.getMillis();
         long serial = CACHE.request(id, now);
@@ -72,7 +72,7 @@ public final class MarketTooltip {
     private static void market(RenderTooltipEvent.GatherComponents event, ItemQuote q, ItemStack stack) {
         if (q.ask() < 1 || q.base() < 1 || q.ask() > Money.MAX / 4096 || q.base() > Money.MAX / 4096
                 || q.buyTax() > 99 || q.sellTax() > 99) return;
-        boolean standard = ItemStack.isSameItemSameComponents(stack, new ItemStack(stack.getItem()));
+        boolean standard = true; // A quote requires the exact full-component catalog key.
         line(event, GOLD, (standard ? "市价  " : "原品市价  ") + price(q.ask()) + " / 件" + (q.stock() <= 0 ? "  · 缺货" : ""));
         long net = q.payout(1);
         if (!standard) line(event, GRAY, "当前物品属性不同，不能按原品卖出");
