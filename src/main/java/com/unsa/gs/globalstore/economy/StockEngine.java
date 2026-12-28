@@ -27,7 +27,7 @@ public final class StockEngine {
  public static void observe(Company c,long volume,long time){observe(c,volume,time,ModConfigs.CANDLE_SECONDS.get(),ModConfigs.CANDLE_HISTORY.get());}
  public static void observe(Company c,long volume,long time,int period,int limit){
   if(volume<0)throw new IllegalArgumentException();
-  if(volume==0){TradeCandles.prepare(c,period,limit);return;}
+  if(volume==0){TradeCandles.mark(c,c.price,time,period,limit);return;}
   TradeCandles.record(c,c.price,c.price,c.price,c.price,volume,time,period,limit);
  }
  public static StockPricing.Rules rules(Company c){int depth=ModConfigs.STOCK_DEPTH.get();if(c.scale.equals("small")||c.scale.equals("player"))depth=Math.max(1,depth/5);else if(c.scale.equals("medium"))depth=Math.max(1,depth/2);return new StockPricing.Rules(depth,ModConfigs.STOCK_IMPACT.get(),ModConfigs.STOCK_SPREAD.get());}
